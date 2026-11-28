@@ -1,6 +1,5 @@
 import React from 'react';
 import { useAppStore } from '../../store/appStore';
-import { ConceptTrigger } from '../common/ConceptExplainer';
 
 export const ElementInspector: React.FC = () => {
   const { simulationResult, selectedElement, setSelectedElement } = useAppStore();
@@ -241,6 +240,12 @@ export const ElementInspector: React.FC = () => {
               <span className="metric-label">Gain Impairment:</span>
               <span className={`inspector-metric-val ${Math.abs(obsGainError) > 1.0 ? 'metric-red' : 'metric-amber'}`}>
                 {obsGainError > 0 ? `+${obsGainError.toFixed(2)} dB` : `${obsGainError.toFixed(2)} dB`}
+              </span>
+            </div>
+            <div className="metric-row sub-row">
+              <span className="metric-label">Hardware Excitation (V_hw):</span>
+              <span className="metric-val-mono">
+                {hwMag.toFixed(3)} ∠{hwPhase > 0 ? `+${hwPhase.toFixed(1)}°` : `${hwPhase.toFixed(1)}°`}
               </span>
             </div>
             <div className="metric-row sub-row">

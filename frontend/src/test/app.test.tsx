@@ -223,7 +223,9 @@ describe('PINN-Cal Frontend Component Tests', () => {
   it('displays computing state during active simulation', () => {
     useAppStore.setState({ simulateState: 'computing' });
     render(<AntennaArray />);
-    expect(screen.getByText(/Computing physics/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Solving 64-port mutual impedance network & evaluating V4 neural residual/i)
+    ).toBeInTheDocument();
   });
 
   // 3. Error state tests
@@ -249,7 +251,8 @@ describe('PINN-Cal Frontend Component Tests', () => {
     expect(screen.getByText(/LIVE 64-ELEMENT UNIFORM LINEAR ARRAY/i)).toBeInTheDocument();
 
     render(<ElementInspector />);
-    expect(screen.getByText(/ELEMENT #1/i)).toBeInTheDocument();
+    expect(screen.getByText('ELEMENT #1')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Transceiver RF Microstrip Port #1/i })).toBeInTheDocument();
     expect(screen.getByText(/PHASE IMPAIRMENT/i)).toBeInTheDocument();
     expect(screen.getByText(/GAIN IMPAIRMENT/i)).toBeInTheDocument();
     expect(screen.getAllByText(/COMPENSATION WEIGHTS/i)[0]).toBeInTheDocument();
@@ -325,9 +328,128 @@ describe('PINN-Cal Frontend Component Tests', () => {
       modelStatus: mockModelStatus,
     });
     render(<PinnDetectorFlow />);
-    expect(screen.getByText(/PINN-CAL V4 TWO-STAGE COMPENSATION/i)).toBeInTheDocument();
+    expect(screen.getByText(/PINN-Cal V4: Physics \+ Bounded Residual Calibration/i)).toBeInTheDocument();
     expect(screen.getByText(/33,088 PARAMETERS/i)).toBeInTheDocument();
-    expect(screen.getByText(/Measured \/ Observed Currents/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /OBSERVED \/ IMPAIRED CURRENT/i })).toBeInTheDocument();
+  });
+
+  it('renders honest pre-simulation idle state without fabricated PINN performance claims', () => {
+    useAppStore.setState({
+      simulationResult: null,
+      modelStatus: mockModelStatus,
+    });
+    const { container, rerender } = render(<PinnDetectorFlow />);
+
+    // All five stage titles remain visible
+    expect(screen.getByRole('heading', { name: /OBSERVED \/ IMPAIRED CURRENT/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /TIKHONOV PRECONDITIONER/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /BOUNDED NEURAL RESIDUAL/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /ESTIMATED COMPENSATION/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /POST-COMPENSATION ARRAY/i })).toBeInTheDocument();
+
+    // Checkpoint loaded state shown; no PINN-success disclaimer or hardcoded metrics
+    expect(screen.getByText(/V4 CHECKPOINT LOADED · AWAITING SIMULATION/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ESTIMATED BY PINN-CAL V4 · NOT GROUND TRUTH/i)).not.toBeInTheDocument();
+    expect(container.textContent).not.toContain('99.8%');
+    expect(container.textContent).not.toContain('-28.4 dB');
+    expect(container.textContent).not.toContain('0.0482');
+
+    // Distinguishes checkpoint not loaded when modelStatus.loaded is false
+    useAppStore.setState({
+      simulationResult: null,
+      modelStatus: { ...mockModelStatus, loaded: false },
+    });
+    rerender(<PinnDetectorFlow />);
+    expect(screen.getByText(/V4 CHECKPOINT NOT LOADED · AWAITING SIMULATION/i)).toBeInTheDocument();
+  });
+
+  it('treats missing or null pinn_available as unavailable', () => {
+    const partialResult: SimulationResponse = {
+      ...mockSimulationResponse,
+      pinn_available: undefined as unknown as boolean,
+      elements: mockSimulationResponse.elements.map((e) => ({
+        ...e,
+        pinn_correction_real: null,
+        pinn_correction_imag: null,
+        pinn_correction_magnitude: null,
+        pinn_correction_phase_deg: null,
+      })),
+      beam: {
+        ...mockSimulationResponse.beam,
+        pinn: null,
+      },
+      calibration: {
+        ...mockSimulationResponse.calibration,
+        pinn: null,
+        pinn_available: false,
+      },
+    };
+    useAppStore.setState({
+      simulationResult: partialResult,
+      modelStatus: mockModelStatus,
+    });
+    render(<PinnDetectorFlow />);
+    expect(screen.getByText(/PINN-CAL V4 UNAVAILABLE · ANALYTICAL FALLBACK/i)).toBeInTheDocument();
+    expect(screen.getByText(/Restored Beam Correlation \(Analytical Fallback\):/i)).toBeInTheDocument();
+    expect(screen.queryByText(/ESTIMATED BY PINN-CAL V4 · NOT GROUND TRUTH/i)).not.toBeInTheDocument();
+  });
+
+  it('displays analytical fallback beam metrics and NMSE when PINN is unavailable', () => {
+    const unavailResult: SimulationResponse = {
+      ...mockSimulationResponse,
+      pinn_available: false,
+      elements: mockSimulationResponse.elements.map((e) => ({
+        ...e,
+        pinn_correction_real: null,
+        pinn_correction_imag: null,
+        pinn_correction_magnitude: null,
+        pinn_correction_phase_deg: null,
+      })),
+      beam: {
+        ...mockSimulationResponse.beam,
+        pinn: null,
+      },
+      calibration: {
+        ...mockSimulationResponse.calibration,
+        pinn: null,
+        pinn_available: false,
+      },
+    };
+    useAppStore.setState({
+      simulationResult: unavailResult,
+      modelStatus: mockModelStatus,
+    });
+    render(<PinnDetectorFlow />);
+    expect(screen.getByText(/PINN-CAL V4 UNAVAILABLE · ANALYTICAL FALLBACK/i)).toBeInTheDocument();
+    expect(screen.getByText(/Restored Beam Correlation \(Analytical Fallback\):/i)).toBeInTheDocument();
+    expect(screen.getByText('99.8%')).toBeInTheDocument();
+    expect(screen.getByText('0.05°')).toBeInTheDocument();
+    expect(screen.getByText('-14.4 dB')).toBeInTheDocument();
+  });
+
+  it('displays PINN-specific beam metrics and NMSE when PINN is available and clarifies Stage 03 bounds', () => {
+    useAppStore.setState({
+      simulationResult: mockSimulationResponse,
+      modelStatus: mockModelStatus,
+      selectedElement: 0,
+    });
+    render(<PinnDetectorFlow />);
+
+    // Stage 04 active PINN disclaimer
+    expect(screen.getByText(/ESTIMATED BY PINN-CAL V4 · NOT GROUND TRUTH/i)).toBeInTheDocument();
+
+    // Stage 03 independent Re/Im bounds + complex √2*α ceiling
+    expect(screen.getByText(/\|Re\|, \|Im\| ≤ 0\.50/i)).toBeInTheDocument();
+    expect(screen.getAllByText(/\|Δc\| ≤ 0\.707/i).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Complex Ceiling \(√2·α\):/i)).toBeInTheDocument();
+
+    // Stage 05 uses beam.pinn (0.02°, 99.9%) and calibration.pinn (-7.8 dB), NOT metrics analytical values (0.05°, 99.8%)
+    expect(screen.getByText(/Restored Beam Correlation \(PINN-Cal V4\):/i)).toBeInTheDocument();
+    expect(screen.getByText('99.9%')).toBeInTheDocument();
+    expect(screen.getByText('0.02°')).toBeInTheDocument();
+    expect(screen.getByText('-7.8 dB')).toBeInTheDocument();
+    expect(screen.queryByText('99.8%')).not.toBeInTheDocument();
+    expect(screen.queryByText('0.05°')).not.toBeInTheDocument();
   });
 
   // 9. V4 Model Status rendering tests
@@ -346,7 +468,9 @@ describe('PINN-Cal Frontend Component Tests', () => {
     });
     render(<ResearchStatus />);
     expect(screen.getByText(/PINN-Cal V4 Neural Architecture/i)).toBeInTheDocument();
-    expect(screen.getByText(/33,088 weights/i)).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/33,088 weights/i).length
+    ).toBeGreaterThanOrEqual(2);
     expect(screen.getAllByText(/δ = 0.15/i).length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText(/α = 0.5/i).length).toBeGreaterThanOrEqual(1);
   });
@@ -369,9 +493,11 @@ describe('PINN-Cal Frontend Component Tests', () => {
       arrayDisplayMode: 'calibrated',
     });
     render(<AntennaArray />);
-    expect(screen.getByText(/4\. Post-Compensation State/i)).toBeInTheDocument();
-    expect(screen.getByText(/3\. V4 Estimated Compensation/i)).toBeInTheDocument();
-    expect(screen.getByText(/2\. Observed \/ Impaired/i)).toBeInTheDocument();
+    const postCompTab = screen.getByRole('tab', { name: /04 — POST-COMPENSATION STATE/i });
+    expect(postCompTab).toBeInTheDocument();
+    expect(postCompTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('tab', { name: /03 — V4 ESTIMATED COMPENSATION/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /02 — OBSERVED \/ IMPAIRED/i })).toBeInTheDocument();
   });
 
   // 12. Absence of stale V3 text test
@@ -457,8 +583,9 @@ describe('PINN-Cal Frontend Component Tests', () => {
     render(<App />);
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /Main Navigation/i })).toBeInTheDocument();
-    expect(screen.getByText('Overview & Architecture')).toBeInTheDocument();
-    expect(screen.getByText(/STEP 75A SHELL/i)).toBeInTheDocument();
+    expect(screen.getByRole('main')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /CALIBRATE THE ARRAY\./i })).toBeInTheDocument();
+    expect(screen.getByText(/How PINN-Cal V4 Works: The Two-Stage Hybrid Pipeline/i)).toBeInTheDocument();
   });
 
   // 17. Reusable surface components

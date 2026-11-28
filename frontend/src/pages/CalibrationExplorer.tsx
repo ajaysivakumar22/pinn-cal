@@ -14,6 +14,11 @@ const METRIC_OPTIONS: { id: CalibrationExplorerMetric; label: string; unit: stri
   { id: 'correction_magnitude', label: 'Correction Magnitude (|C|)', unit: '', description: 'Norm of complex compensation weight.' },
 ];
 
+function formatSignedDeg(value: number | null | undefined, decimals = 1): string {
+  if (value == null || !Number.isFinite(value)) return '—';
+  return value > 0 ? `+${value.toFixed(decimals)}°` : `${value.toFixed(decimals)}°`;
+}
+
 function getElementMetricValue(elem: ElementState, metric: CalibrationExplorerMetric): number {
   switch (metric) {
     case 'phase_error':
@@ -578,18 +583,20 @@ export const CalibrationExplorer: React.FC = () => {
                 <div className="banner-stat">
                   <span className="banner-stat-label">Target Angle</span>
                   <span className="banner-stat-value">
-                    {metrics?.target_angle_deg > 0 ? `+${metrics.target_angle_deg.toFixed(1)}°` : `${metrics?.target_angle_deg.toFixed(1)}°`}
+                    {formatSignedDeg(metrics?.target_angle_deg)}
                   </span>
                 </div>
                 <div className="banner-stat">
                   <span className="banner-stat-label">Peak Angle</span>
                   <span className="banner-stat-value">
-                    {metrics?.beam_peak_angle_deg > 0 ? `+${metrics.beam_peak_angle_deg.toFixed(1)}°` : `${metrics?.beam_peak_angle_deg.toFixed(1)}°`}
+                    {formatSignedDeg(metrics?.beam_peak_angle_deg)}
                   </span>
                 </div>
                 <div className="banner-stat">
                   <span className="banner-stat-label">Pointing Error</span>
-                  <span className="banner-stat-value accent-green">{metrics?.pointing_error_deg.toFixed(2)}°</span>
+                  <span className="banner-stat-value accent-green">
+                    {metrics?.pointing_error_deg != null ? `${metrics.pointing_error_deg.toFixed(2)}°` : '—'}
+                  </span>
                 </div>
                 <div className="banner-stat">
                   <span className="banner-stat-label">Beam Correlation</span>
@@ -804,11 +811,13 @@ export const CalibrationExplorer: React.FC = () => {
                     </div>
                     <div className="compact-metric">
                       <span className="cm-label">Peak Angle:</span>
-                      <span className="cm-val">{metrics?.beam_peak_angle_deg > 0 ? `+${metrics.beam_peak_angle_deg.toFixed(1)}°` : `${metrics?.beam_peak_angle_deg.toFixed(1)}°`}</span>
+                      <span className="cm-val">{formatSignedDeg(metrics?.beam_peak_angle_deg)}</span>
                     </div>
                     <div className="compact-metric">
                       <span className="cm-label">Pointing Error:</span>
-                      <span className="cm-val accent-green">{metrics?.pointing_error_deg.toFixed(2)}°</span>
+                      <span className="cm-val accent-green">
+                        {metrics?.pointing_error_deg != null ? `${metrics.pointing_error_deg.toFixed(2)}°` : '—'}
+                      </span>
                     </div>
                     <div className="compact-metric">
                       <span className="cm-label">3 dB Beamwidth:</span>
