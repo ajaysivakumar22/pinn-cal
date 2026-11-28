@@ -1,0 +1,19 @@
+{
+  "evaluation": "Reconstructed V3 best checkpoint on recovered frozen test set",
+  "sample_count": 200,
+  "checkpoint_sha256": "c22de35c719b7c04d43e82ecf21d772d1ca55ca7f1038740963493cbc27a7ea1",
+  "test_dataset_sha256": "00670ac08b808606903d763234fac0d7c6e0d1958771d9af66f723d41de7e432",
+  "checkpoint_path": "D:\\Pinn-Cal-Recovery-Snapshot-2026-11-27\\v3_retraining_experiment\\models\\pinn_cal_final_best.pth",
+  "test_dataset_path": "D:\\Pinn-Cal-Recovery-Snapshot-2026-11-27\\dataset_reproduction_test\\physics_test_200.npy",
+  "device": "cuda",
+  "metrics": {
+    "nmse_db": -7.758181528975618,
+    "phase_error_deg": 16.198255477528523,
+    "gain_error_db": 1.7044080184487336,
+    "relative_error": 36.74426243271504,
+    "pointing_error_deg": 0.04713564997911458,
+    "beam_correlation": 0.9971190834217937,
+    "beamwidth_3db": 1.9409811840577658,
+    "psll_db": -12.321319504629589
+  }
+}

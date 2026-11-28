@@ -1,0 +1,12 @@
+{
+    "historical_checkpoint_hash": "5edc7d62cd7db7a655c580a42b4d70b649a0868cac62e503abd7d744d7936eb8",
+    "reconstructed_checkpoint": "D:\\Pinn-Cal-Recovery-Snapshot-2026-11-27\\v3_retraining_experiment\\models\\pinn_cal_final_best.pth",
+    "test_samples": 200,
+    "coefficients_per_sample": 64,
+    "mean_absolute_difference": 0.022509472472507563,
+    "rmse": 0.02690377231416614,
+    "maximum_absolute_difference": 0.12030695045643675,
+    "relative_prediction_error": 0.028267640479120025,
+    "prediction_difference_nmse_db": -30.9742088175914,
+    "complex_prediction_correlation": 0.9996003942352029
+}
