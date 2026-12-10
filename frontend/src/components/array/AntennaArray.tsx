@@ -164,7 +164,7 @@ export const AntennaArray: React.FC = () => {
 
   const elements = simulationResult?.elements;
   const numElements = elements?.length ?? 64;
-  const isPinnAvailable = simulationResult?.pinn_available ?? true;
+  const isPinnAvailable = simulationResult ? simulationResult.pinn_available === true : true;
   const targetAngle = config.target_angle_deg;
 
   // Selected element index normalized (default to 16 if unselected)
@@ -731,14 +731,51 @@ export const AntennaArray: React.FC = () => {
                   {elements[hoveredIdx].gain_error_db.toFixed(1)} dB
                 </strong>
               </div>
-              <div className="t-row">
-                <span>V4 Est Comp (ĉ):</span>
-                <strong style={{ color: '#8b5cf6' }}>
-                  {elements[hoveredIdx].pinn_correction_phase_deg != null
-                    ? `${elements[hoveredIdx].pinn_correction_phase_deg.toFixed(1)}°`
-                    : 'Active'}
-                </strong>
-              </div>
+              {isPinnAvailable &&
+              elements[hoveredIdx].pinn_correction_real != null &&
+              elements[hoveredIdx].pinn_correction_imag != null ? (
+                <>
+                  {elements[hoveredIdx].pinn_physics_prior_magnitude != null &&
+                    elements[hoveredIdx].pinn_physics_prior_phase_deg != null && (
+                      <div className="t-row">
+                        <span>Physics Prior (c_prior):</span>
+                        <strong style={{ color: '#d97706' }}>
+                          {elements[hoveredIdx].pinn_physics_prior_magnitude.toFixed(3)} ∠
+                          {elements[hoveredIdx].pinn_physics_prior_phase_deg.toFixed(1)}°
+                        </strong>
+                      </div>
+                    )}
+                  {elements[hoveredIdx].pinn_neural_residual_magnitude != null &&
+                    elements[hoveredIdx].pinn_neural_residual_phase_deg != null && (
+                      <div className="t-row">
+                        <span>Learned Residual (Δc, net):</span>
+                        <strong style={{ color: '#7c3aed' }}>
+                          {elements[hoveredIdx].pinn_neural_residual_magnitude.toFixed(4)} ∠
+                          {elements[hoveredIdx].pinn_neural_residual_phase_deg.toFixed(1)}°
+                        </strong>
+                      </div>
+                    )}
+                  <div className="t-row">
+                    <span>Final PINN (ĉ):</span>
+                    <strong style={{ color: '#8b5cf6' }}>
+                      {elements[hoveredIdx].pinn_correction_magnitude != null
+                        ? `${elements[hoveredIdx].pinn_correction_magnitude.toFixed(3)} ∠`
+                        : ''}
+                      {elements[hoveredIdx].pinn_correction_phase_deg != null
+                        ? `${elements[hoveredIdx].pinn_correction_phase_deg.toFixed(1)}°`
+                        : '—'}
+                    </strong>
+                  </div>
+                </>
+              ) : (
+                <div className="t-row">
+                  <span>Analytical Fallback (c_ana):</span>
+                  <strong style={{ color: '#0284c7' }}>
+                    {elements[hoveredIdx].analytical_correction_magnitude.toFixed(3)} ∠
+                    {elements[hoveredIdx].analytical_correction_phase_deg.toFixed(1)}°
+                  </strong>
+                </div>
+              )}
             </div>
           </div>
         )}

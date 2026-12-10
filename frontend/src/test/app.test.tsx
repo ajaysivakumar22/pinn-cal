@@ -116,6 +116,14 @@ const mockSimulationResponse: SimulationResponse = {
     pinn_correction_imag: -0.09,
     pinn_correction_magnitude: 1.023,
     pinn_correction_phase_deg: -5.04,
+    pinn_physics_prior_real: 1.0,
+    pinn_physics_prior_imag: -0.08,
+    pinn_physics_prior_magnitude: 1.0032,
+    pinn_physics_prior_phase_deg: -4.57,
+    pinn_neural_residual_real: 0.02,
+    pinn_neural_residual_imag: -0.01,
+    pinn_neural_residual_magnitude: 0.02236,
+    pinn_neural_residual_phase_deg: -26.57,
     true_phase_error_deg: 6.34,
     true_gain_error_db: -0.86,
     analytical_estimated_phase_error_deg: 5.98,
@@ -443,6 +451,18 @@ describe('PINN-Cal Frontend Component Tests', () => {
     expect(screen.getAllByText(/\|Δc\| ≤ 0\.707/i).length).toBeGreaterThanOrEqual(2);
     expect(screen.getByText(/Complex Ceiling \(√2·α\):/i)).toBeInTheDocument();
 
+    // Stage 02, 03, 04 diagnostic decomposition (Physics Prior, Learned Neural Residual, Final PINN Correction)
+    expect(screen.getByText(/Physics Prior c_prior #1:/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\.003 ∠-4\.6°/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\.0000 -0\.0800j/i)).toBeInTheDocument();
+    expect(screen.getByText(/Learned Residual Δc #1 \(network output\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/0\.0224 ∠-26\.6°/i)).toBeInTheDocument();
+    expect(screen.getByText(/0\.0200 -0\.0100j/i)).toBeInTheDocument();
+    expect(screen.getByText(/Re \/ Im \(not physical error\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/Final PINN Correction ĉ #1:/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\.023 ∠-5\.0°/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\.0200 -0\.0900j/i)).toBeInTheDocument();
+
     // Stage 05 uses beam.pinn (0.02°, 99.9%) and calibration.pinn (-7.8 dB), NOT metrics analytical values (0.05°, 99.8%)
     expect(screen.getByText(/Restored Beam Correlation \(PINN-Cal V4\):/i)).toBeInTheDocument();
     expect(screen.getByText('99.9%')).toBeInTheDocument();
@@ -450,6 +470,49 @@ describe('PINN-Cal Frontend Component Tests', () => {
     expect(screen.getByText('-7.8 dB')).toBeInTheDocument();
     expect(screen.queryByText('99.8%')).not.toBeInTheDocument();
     expect(screen.queryByText('0.05°')).not.toBeInTheDocument();
+  });
+
+  it('exposes V4 diagnostic decomposition in ElementInspector and distinguishes analytical fallback', () => {
+    useAppStore.setState({
+      simulationResult: mockSimulationResponse,
+      modelStatus: mockModelStatus,
+      selectedElement: 0,
+    });
+    const { rerender } = render(<ElementInspector />);
+
+    expect(screen.getByText(/Final PINN Correction \(ĉ_n\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/Physics Prior \(c_prior\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/1\.003 ∠-4\.6° \(1\.0000 -0\.0800j\)/i)).toBeInTheDocument();
+    expect(screen.getByText(/Learned Residual \(Δc, net output\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/0\.0224 ∠-26\.6° \(0\.0200 -0\.0100j\)/i)).toBeInTheDocument();
+
+    // Switch to PINN-unavailable analytical fallback
+    useAppStore.setState({
+      simulationResult: {
+        ...mockSimulationResponse,
+        pinn_available: false,
+        elements: mockSimulationResponse.elements.map((e) => ({
+          ...e,
+          pinn_correction_real: null,
+          pinn_correction_imag: null,
+          pinn_correction_magnitude: null,
+          pinn_correction_phase_deg: null,
+          pinn_physics_prior_real: null,
+          pinn_physics_prior_imag: null,
+          pinn_physics_prior_magnitude: null,
+          pinn_physics_prior_phase_deg: null,
+          pinn_neural_residual_real: null,
+          pinn_neural_residual_imag: null,
+          pinn_neural_residual_magnitude: null,
+          pinn_neural_residual_phase_deg: null,
+        })),
+      },
+    });
+    rerender(<ElementInspector />);
+
+    expect(screen.getByText(/Analytical Fallback \(c_ana,n\):/i)).toBeInTheDocument();
+    expect(screen.getByText(/Unavailable \(analytical fallback\)/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Learned Residual \(Δc, net output\):/i)).not.toBeInTheDocument();
   });
 
   // 9. V4 Model Status rendering tests

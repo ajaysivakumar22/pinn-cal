@@ -130,6 +130,15 @@ class ElementState(BaseModel):
     pinn_correction_imag: float | None = None
     pinn_correction_magnitude: float | None = None
     pinn_correction_phase_deg: float | None = None
+    # PINN V4 diagnostic decomposition (None if unavailable)
+    pinn_physics_prior_real: float | None = None
+    pinn_physics_prior_imag: float | None = None
+    pinn_physics_prior_magnitude: float | None = None
+    pinn_physics_prior_phase_deg: float | None = None
+    pinn_neural_residual_real: float | None = None
+    pinn_neural_residual_imag: float | None = None
+    pinn_neural_residual_magnitude: float | None = None
+    pinn_neural_residual_phase_deg: float | None = None
     # PINN estimated impairments & residuals
     pinn_estimated_phase_error_deg: float | None = None
     pinn_estimated_gain_error_db: float | None = None

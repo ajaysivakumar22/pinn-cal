@@ -161,6 +161,39 @@ class ModelService:
             return out.detach().cpu().numpy()
 
     @torch.no_grad()
+    def predict_with_diagnostics(
+        self, x: np.ndarray
+    ) -> tuple[np.ndarray, Optional[np.ndarray], Optional[np.ndarray]]:
+        """
+        Execute PINN inference once and return packed final correction plus
+        intermediate V4 diagnostics: (packed_c_hat, delta_c, x_prior).
+
+        packed_c_hat uses the exact same float32 [real(64), imag(64)] format
+        as predict(). delta_c and x_prior are returned as float32 (N, 128)
+        arrays when available, or None for single-output models.
+        """
+        if not self._loaded or self._model is None:
+            raise RuntimeError(
+                f"PINN model not loaded: {self._load_error}"
+            )
+
+        x_tensor = torch.tensor(x, dtype=torch.float32, device=DEVICE)
+        out = self._model(x_tensor)
+        if isinstance(out, tuple):
+            c_hat, delta_c, x_prior = out[:3]
+            c_hat_np = c_hat.detach().cpu().numpy()
+            packed_c_hat = np.concatenate(
+                [c_hat_np.real.astype(np.float32), c_hat_np.imag.astype(np.float32)],
+                axis=-1,
+            )
+            return (
+                packed_c_hat,
+                delta_c.detach().cpu().numpy().astype(np.float32),
+                x_prior.detach().cpu().numpy().astype(np.float32),
+            )
+        return out.detach().cpu().numpy(), None, None
+
+    @torch.no_grad()
     def predict_v4(self, x: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """
         Run PINN V4 inference returning the full decomposition:

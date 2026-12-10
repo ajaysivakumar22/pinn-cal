@@ -109,3 +109,63 @@ def test_simulation_rejects_negative_snr_out_of_range():
     req = {**STANDARD_REQUEST, "snr_db": -20.0}
     response = client.post("/api/simulation", json=req)
     assert response.status_code == 422
+
+
+DIAGNOSTIC_FIELDS = [
+    "pinn_physics_prior_real",
+    "pinn_physics_prior_imag",
+    "pinn_physics_prior_magnitude",
+    "pinn_physics_prior_phase_deg",
+    "pinn_neural_residual_real",
+    "pinn_neural_residual_imag",
+    "pinn_neural_residual_magnitude",
+    "pinn_neural_residual_phase_deg",
+]
+
+
+def test_simulation_exposes_v4_diagnostics_when_compatible():
+    response = client.post("/api/simulation", json=STANDARD_REQUEST)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pinn_available"] is True
+    for elem in data["elements"]:
+        for field in DIAGNOSTIC_FIELDS:
+            assert elem[field] is not None
+            assert math.isfinite(elem[field])
+        assert abs(elem["pinn_neural_residual_real"]) <= 0.50 + 1e-6
+        assert abs(elem["pinn_neural_residual_imag"]) <= 0.50 + 1e-6
+        prior_mag = math.hypot(
+            elem["pinn_physics_prior_real"], elem["pinn_physics_prior_imag"]
+        )
+        assert math.isclose(elem["pinn_physics_prior_magnitude"], prior_mag, rel_tol=1e-6, abs_tol=1e-6)
+
+
+def test_simulation_diagnostics_null_when_pinn_unavailable():
+    req = {**STANDARD_REQUEST, "num_elements": 32}
+    response = client.post("/api/simulation", json=req)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["pinn_available"] is False
+    for elem in data["elements"]:
+        assert elem["pinn_correction_real"] is None
+        assert elem["pinn_correction_imag"] is None
+        for field in DIAGNOSTIC_FIELDS:
+            assert elem[field] is None
+
+
+def test_predict_with_diagnostics_matches_predict_exactly():
+    import numpy as np
+    from backend.app.services.model_service import ModelService
+
+    svc = ModelService.get()
+    assert svc.loaded is True
+    rng = np.random.default_rng(42)
+    x = rng.standard_normal((2, 130)).astype(np.float32)
+
+    pred_only = svc.predict(x)
+    pred_diag, delta_c, x_prior = svc.predict_with_diagnostics(x)
+
+    assert np.array_equal(pred_only, pred_diag)
+    assert pred_diag.dtype == np.float32
+    assert delta_c is not None and delta_c.shape == (2, 128)
+    assert x_prior is not None and x_prior.shape == (2, 128)

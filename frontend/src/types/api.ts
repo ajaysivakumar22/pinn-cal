@@ -58,6 +58,15 @@ export interface ElementState {
   pinn_correction_imag: number | null;
   pinn_correction_magnitude: number | null;
   pinn_correction_phase_deg: number | null;
+  // PINN V4 diagnostic decomposition (null if unavailable)
+  pinn_physics_prior_real?: number | null;
+  pinn_physics_prior_imag?: number | null;
+  pinn_physics_prior_magnitude?: number | null;
+  pinn_physics_prior_phase_deg?: number | null;
+  pinn_neural_residual_real?: number | null;
+  pinn_neural_residual_imag?: number | null;
+  pinn_neural_residual_magnitude?: number | null;
+  pinn_neural_residual_phase_deg?: number | null;
   // PINN estimated RF impairment & residuals
   pinn_estimated_phase_error_deg?: number | null;
   pinn_estimated_gain_error_db?: number | null;

@@ -36,10 +36,18 @@ export const ElementInspector: React.FC = () => {
   const isSevereImpaired = Math.abs(obsGainError) > 1.2 || Math.abs(obsPhaseError) > 12;
 
   // 2. V4 Estimated Compensation Values: c_hat = c_prior + Δc
-  const cpRe = elem.pinn_correction_real ?? elem.analytical_correction_real ?? 1.0;
-  const cpIm = elem.pinn_correction_imag ?? elem.analytical_correction_imag ?? 0.0;
-  let cMag = elem.pinn_correction_magnitude;
-  let cPhase = elem.pinn_correction_phase_deg;
+  const pinnCr = elem.pinn_correction_real;
+  const pinnCi = elem.pinn_correction_imag;
+  const isPinnAvailable =
+    simulationResult?.pinn_available === true && pinnCr !== null && pinnCi !== null;
+  const cpRe = isPinnAvailable ? pinnCr : (elem.analytical_correction_real ?? 1.0);
+  const cpIm = isPinnAvailable ? pinnCi : (elem.analytical_correction_imag ?? 0.0);
+  let cMag = isPinnAvailable
+    ? elem.pinn_correction_magnitude
+    : elem.analytical_correction_magnitude;
+  let cPhase = isPinnAvailable
+    ? elem.pinn_correction_phase_deg
+    : elem.analytical_correction_phase_deg;
   if (cMag == null) {
     cMag = Math.sqrt(cpRe * cpRe + cpIm * cpIm);
   }
@@ -47,7 +55,27 @@ export const ElementInspector: React.FC = () => {
     cPhase = (Math.atan2(cpIm, cpRe) * 180) / Math.PI;
   }
   const cGainDb = 20 * Math.log10(Math.max(cMag, 1e-12));
-  const isPinnAvailable = simulationResult?.pinn_available ?? false;
+
+  // PINN V4 Diagnostic Decomposition (Physics Prior + Learned Neural Residual)
+  const priorRe = isPinnAvailable ? (elem.pinn_physics_prior_real ?? null) : null;
+  const priorIm = isPinnAvailable ? (elem.pinn_physics_prior_imag ?? null) : null;
+  const hasPinnPrior = priorRe !== null && priorIm !== null;
+  const priorMag = hasPinnPrior
+    ? (elem.pinn_physics_prior_magnitude ?? Math.sqrt(priorRe * priorRe + priorIm * priorIm))
+    : null;
+  const priorPhase = hasPinnPrior
+    ? (elem.pinn_physics_prior_phase_deg ?? (Math.atan2(priorIm, priorRe) * 180) / Math.PI)
+    : null;
+
+  const resRe = isPinnAvailable ? (elem.pinn_neural_residual_real ?? null) : null;
+  const resIm = isPinnAvailable ? (elem.pinn_neural_residual_imag ?? null) : null;
+  const hasNeuralRes = resRe !== null && resIm !== null;
+  const resMag = hasNeuralRes
+    ? (elem.pinn_neural_residual_magnitude ?? Math.sqrt(resRe * resRe + resIm * resIm))
+    : null;
+  const resPhase = hasNeuralRes
+    ? (elem.pinn_neural_residual_phase_deg ?? (Math.atan2(resIm, resRe) * 180) / Math.PI)
+    : null;
 
   // 3. Post-Compensation Values: V_post,n = V_hw,n · c_hat,n
   const vCorrRe = elem.hardware_real * cpRe - elem.hardware_imag * cpIm;
@@ -270,29 +298,62 @@ export const ElementInspector: React.FC = () => {
           </div>
 
           <p className="state-card-desc">
-            Complex compensation weights ĉ = c_prior + Δc estimated by PINN-Cal V4.
+            {isPinnAvailable
+              ? 'Complex compensation weights ĉ = c_prior + Δc estimated by PINN-Cal V4.'
+              : 'Analytical baseline compensation weights (PINN-Cal V4 unavailable fallback).'}
           </p>
 
           <div className="state-metric-rows">
             <div className="metric-row">
-              <span className="metric-label">Estimated Phase (∠ĉ):</span>
+              <span className="metric-label">
+                {isPinnAvailable ? 'Final PINN Phase (∠ĉ):' : 'Analytical Phase (∠c_ana):'}
+              </span>
               <span className="inspector-metric-val metric-purple">
                 {cPhase > 0 ? `+${cPhase.toFixed(2)}°` : `${cPhase.toFixed(2)}°`}
               </span>
             </div>
             <div className="metric-row">
-              <span className="metric-label">Estimated Gain (|ĉ|):</span>
+              <span className="metric-label">
+                {isPinnAvailable ? 'Final PINN Gain (|ĉ|):' : 'Analytical Gain (|c_ana|):'}
+              </span>
               <span className="inspector-metric-val metric-purple">
                 {cGainDb > 0 ? `+${cGainDb.toFixed(2)} dB` : `${cGainDb.toFixed(2)} dB`}{' '}
                 <span className="val-sub">({cMag.toFixed(3)})</span>
               </span>
             </div>
             <div className="metric-row sub-row">
-              <span className="metric-label">Weight Vector (ĉ_n):</span>
+              <span className="metric-label">
+                {isPinnAvailable ? 'Final PINN Correction (ĉ_n):' : 'Analytical Fallback (c_ana,n):'}
+              </span>
               <span className="metric-val-mono">
                 {cpRe.toFixed(4)} + {cpIm >= 0 ? '+' : ''}{cpIm.toFixed(4)}j
               </span>
             </div>
+            {isPinnAvailable ? (
+              <>
+                <div className="metric-row sub-row">
+                  <span className="metric-label">Physics Prior (c_prior):</span>
+                  <span className="metric-val-mono">
+                    {priorMag !== null && priorPhase !== null && priorRe !== null && priorIm !== null
+                      ? `${priorMag.toFixed(3)} ∠${priorPhase > 0 ? `+${priorPhase.toFixed(1)}°` : `${priorPhase.toFixed(1)}°`} (${priorRe.toFixed(4)} ${priorIm >= 0 ? '+' : ''}${priorIm.toFixed(4)}j)`
+                      : '—'}
+                  </span>
+                </div>
+                <div className="metric-row sub-row">
+                  <span className="metric-label">Learned Residual (Δc, net output):</span>
+                  <span className="metric-val-mono">
+                    {resMag !== null && resPhase !== null && resRe !== null && resIm !== null
+                      ? `${resMag.toFixed(4)} ∠${resPhase > 0 ? `+${resPhase.toFixed(1)}°` : `${resPhase.toFixed(1)}°`} (${resRe.toFixed(4)} ${resIm >= 0 ? '+' : ''}${resIm.toFixed(4)}j)`
+                      : '—'}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="metric-row sub-row">
+                <span className="metric-label">PINN V4 Decomposition:</span>
+                <span className="metric-val-mono">Unavailable (analytical fallback)</span>
+              </div>
+            )}
           </div>
         </div>
 

@@ -21,6 +21,8 @@ export const PinnDetectorFlow: React.FC = () => {
     deg > 0 ? `+${deg.toFixed(1)}°` : `${deg.toFixed(1)}°`;
   const formatSignedDb = (db: number): string =>
     db > 0 ? `+${db.toFixed(2)}` : db.toFixed(2);
+  const formatComplexRect = (re: number, im: number, decimals = 4): string =>
+    `${re.toFixed(decimals)} ${im >= 0 ? '+' : ''}${im.toFixed(decimals)}j`;
 
   // 1. STAGE 01: Observed Complex Current
   const obsRe = hasSimulation ? activeElem.observed_real : null;
@@ -30,23 +32,7 @@ export const PinnDetectorFlow: React.FC = () => {
   const obsPhase =
     obsRe !== null && obsIm !== null ? (Math.atan2(obsIm, obsRe) * 180) / Math.PI : null;
 
-  // 2. STAGE 02: Analytical Baseline Proxy (backend exposes analytical_correction, δ = 0)
-  const priorRe = hasSimulation ? activeElem.analytical_correction_real : null;
-  const priorIm = hasSimulation ? activeElem.analytical_correction_imag : null;
-  const priorMag = hasSimulation
-    ? (activeElem.analytical_correction_magnitude ??
-        (priorRe !== null && priorIm !== null
-          ? Math.sqrt(priorRe * priorRe + priorIm * priorIm)
-          : null))
-    : null;
-  const priorPhase = hasSimulation
-    ? (activeElem.analytical_correction_phase_deg ??
-        (priorRe !== null && priorIm !== null
-          ? (Math.atan2(priorIm, priorRe) * 180) / Math.PI
-          : null))
-    : null;
-
-  // 4. STAGE 04: Estimated Compensation (c_hat = c_prior + Δc)
+  // 4. STAGE 04: Final PINN Correction (or analytical fallback when unavailable)
   const pinnCr = activeElem?.pinn_correction_real ?? null;
   const pinnCi = activeElem?.pinn_correction_imag ?? null;
   const isPinnAvailable =
@@ -54,29 +40,67 @@ export const PinnDetectorFlow: React.FC = () => {
     simulationResult.pinn_available === true &&
     pinnCr !== null &&
     pinnCi !== null;
-  const cpRe = isPinnAvailable ? pinnCr : priorRe;
-  const cpIm = isPinnAvailable ? pinnCi : priorIm;
+
+  const anaRe = hasSimulation ? activeElem.analytical_correction_real : null;
+  const anaIm = hasSimulation ? activeElem.analytical_correction_imag : null;
+  const anaMag = hasSimulation
+    ? (activeElem.analytical_correction_magnitude ??
+        (anaRe !== null && anaIm !== null
+          ? Math.sqrt(anaRe * anaRe + anaIm * anaIm)
+          : null))
+    : null;
+  const anaPhase = hasSimulation
+    ? (activeElem.analytical_correction_phase_deg ??
+        (anaRe !== null && anaIm !== null
+          ? (Math.atan2(anaIm, anaRe) * 180) / Math.PI
+          : null))
+    : null;
+
+  // 2. STAGE 02: Physics Prior (V4 c_prior when PINN active; analytical fallback when PINN unavailable)
+  const pinnPriorRe = activeElem?.pinn_physics_prior_real ?? null;
+  const pinnPriorIm = activeElem?.pinn_physics_prior_imag ?? null;
+  const hasPinnPrior =
+    isPinnAvailable && pinnPriorRe !== null && pinnPriorIm !== null;
+  const priorRe = hasPinnPrior ? pinnPriorRe : !isPinnAvailable ? anaRe : null;
+  const priorIm = hasPinnPrior ? pinnPriorIm : !isPinnAvailable ? anaIm : null;
+  const priorMag = hasPinnPrior
+    ? (activeElem.pinn_physics_prior_magnitude ??
+        Math.sqrt(pinnPriorRe * pinnPriorRe + pinnPriorIm * pinnPriorIm))
+    : !isPinnAvailable
+    ? anaMag
+    : null;
+  const priorPhase = hasPinnPrior
+    ? (activeElem.pinn_physics_prior_phase_deg ??
+        (Math.atan2(pinnPriorIm, pinnPriorRe) * 180) / Math.PI)
+    : !isPinnAvailable
+    ? anaPhase
+    : null;
+
+  const cpRe = isPinnAvailable ? pinnCr : anaRe;
+  const cpIm = isPinnAvailable ? pinnCi : anaIm;
   const cMag = isPinnAvailable
     ? (activeElem.pinn_correction_magnitude ?? Math.sqrt(pinnCr * pinnCr + pinnCi * pinnCi))
-    : priorMag;
+    : anaMag;
   const cPhase = isPinnAvailable
     ? (activeElem.pinn_correction_phase_deg ?? (Math.atan2(pinnCi, pinnCr) * 180) / Math.PI)
-    : priorPhase;
+    : anaPhase;
   const cGainDb = cMag !== null ? 20 * Math.log10(Math.max(cMag, 1e-12)) : null;
 
-  // 3. STAGE 03: Bounded Neural Residual (derived vs analytical proxy when PINN active)
-  const deltaCRe =
-    isPinnAvailable && priorRe !== null ? pinnCr - priorRe : null;
-  const deltaCIm =
-    isPinnAvailable && priorIm !== null ? pinnCi - priorIm : null;
-  const deltaCMag =
-    deltaCRe !== null && deltaCIm !== null
-      ? Math.sqrt(deltaCRe * deltaCRe + deltaCIm * deltaCIm)
-      : null;
-  const deltaCPhase =
-    deltaCRe !== null && deltaCIm !== null
-      ? (Math.atan2(deltaCIm, deltaCRe) * 180) / Math.PI
-      : null;
+  // 3. STAGE 03: Learned Neural Network Residual (Δc from model output; never physical calibration error)
+  const pinnResRe = activeElem?.pinn_neural_residual_real ?? null;
+  const pinnResIm = activeElem?.pinn_neural_residual_imag ?? null;
+  const hasNeuralResidual =
+    isPinnAvailable && pinnResRe !== null && pinnResIm !== null;
+  const deltaCRe = hasNeuralResidual ? pinnResRe : null;
+  const deltaCIm = hasNeuralResidual ? pinnResIm : null;
+  const deltaCMag = hasNeuralResidual
+    ? (activeElem.pinn_neural_residual_magnitude ??
+        Math.sqrt(pinnResRe * pinnResRe + pinnResIm * pinnResIm))
+    : null;
+  const deltaCPhase = hasNeuralResidual
+    ? (activeElem.pinn_neural_residual_phase_deg ??
+        (Math.atan2(pinnResIm, pinnResRe) * 180) / Math.PI)
+    : null;
 
   // 5. STAGE 05: Post-Compensation Array (V_post = V_hw · c_hat)
   const hwRe = hasSimulation ? activeElem.hardware_real : null;
@@ -269,7 +293,11 @@ export const PinnDetectorFlow: React.FC = () => {
               </div>
               <div className="telemetry-sub-metrics">
                 <span>
-                  c_ana #{selIdx + 1} (δ=0 ref):{' '}
+                  {hasPinnPrior
+                    ? `Physics Prior c_prior #${selIdx + 1}:`
+                    : hasSimulation && !isPinnAvailable
+                    ? `Analytical Fallback c_ana #${selIdx + 1}:`
+                    : `Physics Prior c_prior #${selIdx + 1}:`}{' '}
                   <strong>
                     {priorMag !== null && priorPhase !== null
                       ? `${priorMag.toFixed(3)} ∠${formatSignedAngle(priorPhase)}`
@@ -277,6 +305,16 @@ export const PinnDetectorFlow: React.FC = () => {
                   </strong>
                 </span>
                 <span>Features: <strong>128 Real Features</strong></span>
+              </div>
+              <div className="telemetry-sub-metrics">
+                <span>
+                  Re / Im:{' '}
+                  <strong>
+                    {priorRe !== null && priorIm !== null
+                      ? formatComplexRect(priorRe, priorIm)
+                      : '—'}
+                  </strong>
+                </span>
               </div>
             </div>
           </div>
@@ -320,13 +358,13 @@ export const PinnDetectorFlow: React.FC = () => {
 
             {/* Neural Schematic & Live Residual (Requirement 6) */}
             <div className="stage-live-telemetry">
-              <div className="telemetry-label">Independent Real &amp; Imag Bound:</div>
+              <div className="telemetry-label">Independent Real &amp; Imag Bound (Learned Network Output):</div>
               <div className="telemetry-value-lg purple-text mono">
                 |Re|, |Im| ≤ {alpha.toFixed(2)}
               </div>
               <div className="telemetry-sub-metrics">
                 <span>
-                  ĉ − c_ana #{selIdx + 1}:{' '}
+                  Learned Residual Δc #{selIdx + 1} (network output):{' '}
                   <strong>
                     {deltaCMag !== null && deltaCPhase !== null
                       ? `${deltaCMag.toFixed(4)} ∠${formatSignedAngle(deltaCPhase)}`
@@ -334,6 +372,16 @@ export const PinnDetectorFlow: React.FC = () => {
                   </strong>
                 </span>
                 <span>Complex Ceiling (√2·α): <strong>|Δc| ≤ {modulusCeiling.toFixed(3)}</strong></span>
+              </div>
+              <div className="telemetry-sub-metrics">
+                <span>
+                  Re / Im (not physical error):{' '}
+                  <strong>
+                    {deltaCRe !== null && deltaCIm !== null
+                      ? formatComplexRect(deltaCRe, deltaCIm)
+                      : '—'}
+                  </strong>
+                </span>
               </div>
             </div>
 
@@ -417,7 +465,11 @@ export const PinnDetectorFlow: React.FC = () => {
               </div>
               <div className="telemetry-sub-metrics">
                 <span>
-                  Weight #{selIdx + 1}:{' '}
+                  {isPinnAvailable
+                    ? `Final PINN Correction ĉ #${selIdx + 1}:`
+                    : hasSimulation
+                    ? `Analytical Fallback c_ana #${selIdx + 1}:`
+                    : `Weight #${selIdx + 1}:`}{' '}
                   <strong>
                     {cMag !== null && cPhase !== null
                       ? `${cMag.toFixed(3)} ∠${formatSignedAngle(cPhase)}`
@@ -425,6 +477,16 @@ export const PinnDetectorFlow: React.FC = () => {
                   </strong>
                 </span>
                 <span>Gain dB: <strong>{cGainDb !== null ? `${formatSignedDb(cGainDb)} dB` : '—'}</strong></span>
+              </div>
+              <div className="telemetry-sub-metrics">
+                <span>
+                  Re / Im:{' '}
+                  <strong>
+                    {cpRe !== null && cpIm !== null
+                      ? formatComplexRect(cpRe, cpIm)
+                      : '—'}
+                  </strong>
+                </span>
               </div>
             </div>
 

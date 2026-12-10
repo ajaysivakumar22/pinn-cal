@@ -92,6 +92,16 @@ def _current_relative_error(
     return float(torch.mean(err).item())
 
 
+def _complex_diagnostics(re: float, im: float) -> tuple[float, float, float, float]:
+    """Return (real, imag, magnitude, phase_deg) for a complex scalar."""
+    return (
+        re,
+        im,
+        float(math.hypot(re, im)),
+        float(math.degrees(math.atan2(im, re))),
+    )
+
+
 # ---------------------------------------------------------------------------
 # Main simulation function
 # ---------------------------------------------------------------------------
@@ -211,6 +221,8 @@ def run_simulation(req: SimulationRequest) -> dict:
     # PINN correction
     # ------------------------------------------------------------------
     c_pinn: Optional[np.ndarray] = None
+    delta_c_diag: Optional[np.ndarray] = None
+    x_prior_diag: Optional[np.ndarray] = None
     pinn_error_msg: Optional[str] = None
 
     if pinn_available:
@@ -223,7 +235,7 @@ def run_simulation(req: SimulationRequest) -> dict:
                 np.array([math.sin(angle_rad), math.cos(angle_rad)], dtype=np.float32),
             ])[np.newaxis, :]  # shape (1, 130)
 
-            pred = model_svc.predict(x_input)  # shape (1, 128)
+            pred, delta_c_diag, x_prior_diag = model_svc.predict_with_diagnostics(x_input)  # pred shape (1, 128)
             c_pinn = pred[0, :64] + 1j * pred[0, 64:]
         else:
             pinn_error_msg = model_svc.load_error or "PINN model not loaded"
@@ -280,6 +292,8 @@ def run_simulation(req: SimulationRequest) -> dict:
         ana_res_gain = true_gn - ana_est_gain
 
         pinn_cr = pinn_ci = pinn_cm = pinn_cp = None
+        pinn_prior_cr = pinn_prior_ci = pinn_prior_cm = pinn_prior_cp = None
+        pinn_delta_cr = pinn_delta_ci = pinn_delta_cm = pinn_delta_cp = None
         pinn_est_phase = pinn_est_gain = pinn_res_phase = pinn_res_gain = None
         comp_phase = comp_gain = None
 
@@ -289,6 +303,22 @@ def run_simulation(req: SimulationRequest) -> dict:
             pinn_ci = float(cp.imag)
             pinn_cm = float(abs(cp))
             pinn_cp = float(math.degrees(math.atan2(cp.imag, cp.real)))
+
+            if x_prior_diag is not None and n < 64:
+                pinn_prior_cr, pinn_prior_ci, pinn_prior_cm, pinn_prior_cp = (
+                    _complex_diagnostics(
+                        float(x_prior_diag[0, n]),
+                        float(x_prior_diag[0, 64 + n]),
+                    )
+                )
+
+            if delta_c_diag is not None and n < 64:
+                pinn_delta_cr, pinn_delta_ci, pinn_delta_cm, pinn_delta_cp = (
+                    _complex_diagnostics(
+                        float(delta_c_diag[0, n]),
+                        float(delta_c_diag[0, 64 + n]),
+                    )
+                )
 
             # Derived PINN RF impairment estimation:
             pinn_est_phase = -pinn_cp
@@ -331,6 +361,14 @@ def run_simulation(req: SimulationRequest) -> dict:
             pinn_correction_imag=pinn_ci,
             pinn_correction_magnitude=pinn_cm,
             pinn_correction_phase_deg=pinn_cp,
+            pinn_physics_prior_real=pinn_prior_cr,
+            pinn_physics_prior_imag=pinn_prior_ci,
+            pinn_physics_prior_magnitude=pinn_prior_cm,
+            pinn_physics_prior_phase_deg=pinn_prior_cp,
+            pinn_neural_residual_real=pinn_delta_cr,
+            pinn_neural_residual_imag=pinn_delta_ci,
+            pinn_neural_residual_magnitude=pinn_delta_cm,
+            pinn_neural_residual_phase_deg=pinn_delta_cp,
             pinn_estimated_phase_error_deg=pinn_est_phase,
             pinn_estimated_gain_error_db=pinn_est_gain,
             phase_error_residual_deg=pinn_res_phase,
