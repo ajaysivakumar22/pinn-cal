@@ -1,8 +1,19 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useAppStore } from '../store/appStore';
+import {
+  EngineeringButton,
+  EngineeringMetric,
+  EngineeringNotice,
+  EngineeringPanel,
+  EngineeringSectionHeader,
+  EngineeringStatusBadge,
+  PropertyRow,
+} from '../components/ui';
+import { getRuntimeTelemetrySummary } from '../utils/runtimeStatus';
 
 export const SystemStatusPage: React.FC = () => {
-  const { systemStatus, modelStatus, loadSystemStatus } = useAppStore();
+  const { health, systemStatus, modelStatus, loadSystemStatus } = useAppStore();
+  const [copiedPath, setCopiedPath] = useState(false);
 
   useEffect(() => {
     loadSystemStatus();
@@ -10,252 +21,216 @@ export const SystemStatusPage: React.FC = () => {
 
   const env = systemStatus;
   const model = modelStatus;
+  const telemetry = getRuntimeTelemetrySummary(health, systemStatus, modelStatus);
+  const backendOnline = telemetry.backendOnline;
+  const modelLoaded = telemetry.modelLoaded;
+  const checkpointPath = model?.checkpoint_path ?? model?.checkpoint ?? null;
+
+  const handleCopyPath = async () => {
+    if (!checkpointPath || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) return;
+    try {
+      await navigator.clipboard.writeText(checkpointPath);
+      setCopiedPath(true);
+      window.setTimeout(() => setCopiedPath(false), 1800);
+    } catch {
+      // Clipboard write unavailable in headless/non-HTTPS contexts
+    }
+  };
 
   return (
-    <div style={{ maxWidth: 1100, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* Title */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-        <div>
-          <h2 style={{ fontSize: '1.25rem', fontWeight: 600, color: 'var(--color-text-primary)' }}>
-            System & Model Status
-          </h2>
-          <p style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', marginTop: 4 }}>
-            Live runtime environment diagnostics and validated PINN checkpoint telemetry.
-          </p>
-        </div>
-        <button
-          className="btn btn-secondary"
-          onClick={loadSystemStatus}
-          style={{ fontSize: '0.75rem' }}
+    <div className="ds-results-page" style={{ maxWidth: 1200, margin: '0 auto' }}>
+      <EngineeringSectionHeader
+        eyebrow="BACKEND & RUNTIME TELEMETRY"
+        title="System & Model Status"
+        description="Live backend health, compute environment telemetry, and active V4 checkpoint verification."
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <EngineeringStatusBadge
+              tone={backendOnline ? 'success' : 'error'}
+              label={backendOnline ? 'Backend Online' : 'Backend Unreachable'}
+            />
+            <EngineeringButton variant="secondary" compact onClick={loadSystemStatus}>
+              Refresh Status
+            </EngineeringButton>
+          </div>
+        }
+      />
+
+      {!backendOnline && (
+        <EngineeringNotice
+          tone="warning"
+          title="Backend Telemetry Unavailable"
+          body="Unable to confirm live Python/CUDA runtime or loaded checkpoint weights. Fields below show Unavailable/— rather than assumed hardware or model state."
+        />
+      )}
+
+      <div className="ds-results-grid-3 ds-results-grid-3--balanced">
+        {/* 1. Live Runtime Environment */}
+        <EngineeringPanel
+          title="Runtime Environment"
+          subtitle="Live /api/system-status"
+          actions={
+            <EngineeringStatusBadge
+              tone={!env ? 'warning' : env.cuda_available ? 'success' : 'neutral'}
+              label={!env ? 'Unverified' : env.cuda_available ? 'CUDA Available' : 'CPU Mode'}
+            />
+          }
         >
-          Refresh Status
-        </button>
+          <PropertyRow label="Backend Health" value={health?.status ?? 'Offline / Unknown'} />
+          <PropertyRow label="Python Version" value={env?.python_version ?? '—'} />
+          <PropertyRow label="PyTorch Version" value={env?.pytorch_version ?? '—'} />
+          <PropertyRow
+            label="CUDA Availability"
+            value={!env ? 'Unavailable' : env.cuda_available ? 'Available' : 'Unavailable (CPU)'}
+          />
+          <PropertyRow label="GPU Device" value={!env ? 'Unavailable' : env.gpu_name ?? 'None detected'} />
+          <PropertyRow label="CUDA Device Count" value={env ? env.cuda_device_count : '—'} />
+          <PropertyRow label="Operating System" value={env?.platform ?? '—'} />
+          <PropertyRow
+            label="Backend Uptime"
+            value={env?.backend_uptime_s != null ? `${env.backend_uptime_s.toFixed(1)} s` : '—'}
+          />
+          <PropertyRow
+            label="Scientific Core"
+            value={env ? (env.scientific_core_available ? 'Available' : `Error: ${env.scientific_core_error ?? 'Unavailable'}`) : 'Unverified'}
+          />
+        </EngineeringPanel>
+
+        {/* 2. Live PINN Checkpoint Status */}
+        <EngineeringPanel
+          title="PINN Architecture & Checkpoint"
+          subtitle="Live /api/model-status"
+          actions={
+            <EngineeringStatusBadge
+              tone={!model ? 'warning' : modelLoaded ? 'success' : 'error'}
+              label={!model ? 'Unverified' : modelLoaded ? 'Loaded' : 'Not Loaded'}
+            />
+          }
+        >
+          <PropertyRow label="Model Name" value={model?.model_name ?? 'Unavailable'} />
+          <PropertyRow label="Version" value={model?.version ? `V${model.version}` : '—'} />
+          <div className="ds-prop-row ds-prop-row--stacked">
+            <span className="ds-prop-label">Checkpoint File</span>
+            <span className="ds-prop-value">
+              <span className="ds-checkpoint-path-wrap">
+                <code
+                  className="ds-checkpoint-path-code"
+                  title={checkpointPath ?? 'Unavailable (backend offline)'}
+                >
+                  {checkpointPath ?? 'Unavailable (backend offline)'}
+                </code>
+                {checkpointPath && (
+                  <EngineeringButton
+                    compact
+                    variant="ghost"
+                    onClick={handleCopyPath}
+                    aria-label="Copy checkpoint path"
+                    title="Copy full checkpoint path"
+                  >
+                    {copiedPath ? 'Copied' : 'Copy'}
+                  </EngineeringButton>
+                )}
+              </span>
+            </span>
+          </div>
+          <PropertyRow
+            label="Checkpoint Status"
+            value={!model ? 'Unavailable' : modelLoaded ? 'Loaded (weights_only=True)' : `Not Loaded${model.load_error ? ` (${model.load_error})` : ''}`}
+          />
+          <PropertyRow
+            label="Trainable Parameters"
+            value={model?.trainable_parameters != null ? model.trainable_parameters.toLocaleString() : '—'}
+          />
+          <PropertyRow
+            label="Tikhonov δ / Bound α"
+            value={
+              model
+                ? `δ=${model.tikhonov_delta} · α=${model.residual_alpha}${model.bounded ? '' : ' (unbounded)'}`
+                : '—'
+            }
+          />
+          <PropertyRow
+            label="Best Epoch"
+            value={model?.best_epoch != null ? `Epoch ${model.best_epoch}` : 'Not reported'}
+          />
+          <PropertyRow label="Inference Device" value={model?.device ?? 'Unavailable'} />
+          <PropertyRow
+            label="Validated Domain"
+            value={
+              model?.pinn_trained_for
+                ? `${model.pinn_trained_for.num_elements}E @ ${model.pinn_trained_for.frequency_label}`
+                : '—'
+            }
+          />
+        </EngineeringPanel>
+
+        {/* 3. Frozen Reference Specification */}
+        <EngineeringPanel
+          title="Frozen Baseline Reference"
+          subtitle="Static Step 64 benchmark metadata"
+          actions={<EngineeringStatusBadge tone="info" label="Frozen Spec" />}
+        >
+          <PropertyRow label="Scientific Core Tag" value="scientific-core-v1.0" />
+          <PropertyRow label="Expected V4 Weights" value="pinn_v4_tikhonov015_seed42.pth" />
+          <PropertyRow label="Controlled Split" value="800 Train / 200 Val / 200 Test" />
+          <PropertyRow label="Blind Holdout Scope" value="5,000 samples · 10 conditions" />
+          <PropertyRow label="Split Seed" value="42" />
+          <PropertyRow label="Holdout Analytical NMSE" value="−14.23 dB (15.13% rel)" />
+          <PropertyRow label="Holdout PINN-Cal V4 NMSE" value="−14.81 dB (15.34% rel)" />
+          <p className="ds-field-hint" style={{ marginTop: 10, marginBottom: 0 }}>
+            Static reference metrics above document the Step 64 blind holdout audit and are independent of live runtime status.
+          </p>
+        </EngineeringPanel>
       </div>
 
-      {/* Grid of cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
-        {/* Runtime Environment Card */}
-        <div className="card">
-          <div className="card-header">
-            <h4>Runtime Environment</h4>
-          </div>
-          <div className="card-body">
-            <table className="comparison-table" style={{ width: '100%' }}>
-              <tbody>
-                <tr>
-                  <td>Python Version</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{env?.python_version ?? '—'}</td>
-                </tr>
-                <tr>
-                  <td>PyTorch Version</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{env?.pytorch_version ?? '—'}</td>
-                </tr>
-                <tr>
-                  <td>CUDA Availability</td>
-                  <td>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontSize: '0.6875rem',
-                        fontWeight: 600,
-                        background: env?.cuda_available ? '#dcfce7' : '#fee2e2',
-                        color: env?.cuda_available ? '#166534' : '#991b1b',
-                      }}
-                    >
-                      {env?.cuda_available ? 'Available' : 'Unavailable (CPU)'}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td>GPU Device</td>
-                  <td style={{ fontWeight: 500 }}>{env?.gpu_name ?? 'None detected'}</td>
-                </tr>
-                <tr>
-                  <td>CUDA Device Count</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{env?.cuda_device_count ?? 0}</td>
-                </tr>
-                <tr>
-                  <td>Operating System</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>{env?.platform ?? '—'}</td>
-                </tr>
-                <tr>
-                  <td>Backend Uptime</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>
-                    {env?.backend_uptime_s != null ? `${env.backend_uptime_s.toFixed(1)} s` : '—'}
-                  </td>
-                </tr>
-                <tr>
-                  <td>Scientific Core Tag</td>
-                  <td>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontSize: '0.6875rem',
-                        fontWeight: 600,
-                        background: '#e0f2fe',
-                        color: '#0369a1',
-                      }}
-                    >
-                      scientific-core-v1.0 (Frozen)
-                    </span>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+      {/* 4. Runtime Verification Summary */}
+      <EngineeringPanel
+        title="Runtime Verification Summary"
+        subtitle="Live diagnostic readiness derived directly from backend health & model telemetry"
+        actions={
+          <EngineeringStatusBadge
+            tone={backendOnline && modelLoaded ? 'success' : backendOnline ? 'warning' : 'error'}
+            label={backendOnline && modelLoaded ? 'Verified Ready' : backendOnline ? 'Partial Ready' : 'Offline'}
+          />
+        }
+      >
+        <div className="ds-results-grid-4">
+          <EngineeringMetric
+            label="API Health Endpoint"
+            value={health?.status === 'ok' ? 'Healthy' : backendOnline ? (health?.status ?? 'Online') : 'Offline'}
+            tone={backendOnline ? 'success' : 'warning'}
+            caption={backendOnline ? '/api/health responsive' : 'Start FastAPI on port 8000'}
+          />
+          <EngineeringMetric
+            label="Scientific Core"
+            value={
+              health
+                ? health.scientific_core_available
+                  ? 'Available'
+                  : 'Unavailable'
+                : 'Unverified'
+            }
+            tone={health?.scientific_core_available ? 'success' : 'warning'}
+            caption="Mutual impedance & beam solver"
+          />
+          <EngineeringMetric
+            label="PINN V4 Weights"
+            value={model ? (modelLoaded ? 'Loaded' : 'Not Loaded') : 'Unverified'}
+            tone={modelLoaded ? 'neural' : 'warning'}
+            caption={
+              model?.trainable_parameters != null
+                ? `${model.trainable_parameters.toLocaleString()} weights`
+                : '33,088 weights target'
+            }
+          />
+          <EngineeringMetric
+            label="Hardware Device"
+            value={env ? (env.cuda_available ? 'CUDA Active' : 'CPU Fallback') : 'Unavailable'}
+            tone={env?.cuda_available ? 'success' : 'default'}
+            caption={telemetry.deviceCompactName}
+          />
         </div>
-
-        {/* PINN Model Telemetry Card */}
-        <div className="card">
-          <div className="card-header">
-            <h4>PINN Architecture & Checkpoint</h4>
-          </div>
-          <div className="card-body">
-            <table className="comparison-table" style={{ width: '100%' }}>
-              <tbody>
-                <tr>
-                  <td>Checkpoint Path</td>
-                  <td style={{ fontFamily: 'var(--font-mono)', fontSize: '0.6875rem' }}>
-                    {model?.checkpoint ?? 'models/pinn_cal_final_best.pth'}
-                  </td>
-                </tr>
-                <tr>
-                  <td>Checkpoint Status</td>
-                  <td>
-                    <span
-                      style={{
-                        padding: '2px 8px',
-                        borderRadius: 4,
-                        fontSize: '0.6875rem',
-                        fontWeight: 600,
-                        background: model?.loaded ? '#dcfce7' : '#fee2e2',
-                        color: model?.loaded ? '#166534' : '#991b1b',
-                      }}
-                    >
-                      {model?.loaded ? 'Loaded (weights_only=True)' : 'Not Loaded'}
-                    </span>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Total Parameters</td>
-                  <td style={{ fontFamily: 'var(--font-mono)', fontWeight: 600 }}>
-                    {model?.trainable_parameters?.toLocaleString() ?? model?.total_parameters?.toLocaleString() ?? '33,088'}
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Architecture</td>
-                  <td style={{ width: '58%' }}>
-                    <div style={{ fontWeight: 700, color: 'var(--color-primary, #0284c7)', marginBottom: 2 }}>
-                      PINN-Cal V4
-                    </div>
-                    <div style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', lineHeight: 1.4 }}>
-                      Physics Preconditioner +<br />
-                      Bounded Residual Denoiser
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Decomposition</td>
-                  <td style={{ width: '58%' }}>
-                    <div style={{ fontSize: '0.8125rem', lineHeight: 1.45 }}>
-                      <div>Tikhonov Preconditioner</div>
-                      <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text-secondary)', marginBottom: 4 }}>
-                        δ = {model?.tikhonov_delta ?? 0.15}
-                      </div>
-                      <div>Bounded Residual</div>
-                      <div style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-text-secondary)' }}>
-                        α = {model?.residual_alpha ?? 0.50}
-                      </div>
-                    </div>
-                  </td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Best Epoch</td>
-                  <td style={{ width: '58%', fontFamily: 'var(--font-mono)' }}>Epoch {model?.best_epoch ?? 29}</td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Inference Device</td>
-                  <td style={{ width: '58%', fontFamily: 'var(--font-mono)' }}>{model?.device ?? 'cuda:0'}</td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Target Configuration</td>
-                  <td style={{ width: '58%' }}>
-                    <div style={{ fontWeight: 600 }}>64 elements @ 28 GHz</div>
-                    <div style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)' }}>0.5 λ spacing</div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        {/* Dataset Split & Validation Baseline Card */}
-        <div className="card">
-          <div className="card-header">
-            <h4>Dataset Split & Baseline Benchmarks</h4>
-          </div>
-          <div className="card-body">
-            <table className="comparison-table" style={{ width: '100%' }}>
-              <tbody>
-                <tr>
-                  <td style={{ width: '42%' }}>Controlled Split: Train</td>
-                  <td style={{ width: '58%', fontFamily: 'var(--font-mono)' }}>800</td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Controlled Split: Validation</td>
-                  <td style={{ width: '58%', fontFamily: 'var(--font-mono)' }}>200</td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Controlled Split: Test</td>
-                  <td style={{ width: '58%', fontFamily: 'var(--font-mono)' }}>200</td>
-                </tr>
-                <tr>
-                  <td style={{ width: '42%' }}>Final Blind Holdout</td>
-                  <td style={{ width: '58%' }}>
-                    <div style={{ fontWeight: 600 }}>5,000 samples across 10 conditions</div>
-                    <div style={{ fontSize: '0.75rem', color: 'var(--color-text-secondary)' }}>Closed for Model Selection</div>
-                  </td>
-                </tr>
-                <tr>
-                  <td>Split Seed</td>
-                  <td style={{ fontFamily: 'var(--font-mono)' }}>42</td>
-                </tr>
-                <tr>
-                  <td>Analytical Baseline NMSE</td>
-                  <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-analytical)', fontWeight: 600 }}>
-                    −14.23 dB (15.1% rel err)
-                  </td>
-                </tr>
-                <tr>
-                  <td>PINN-Cal V4 NMSE</td>
-                  <td style={{ fontFamily: 'var(--font-mono)', color: 'var(--color-pinn)', fontWeight: 600 }}>
-                    −14.81 dB (15.3% rel err)
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-
-            <div
-              style={{
-                marginTop: 14,
-                padding: '10px 12px',
-                background: '#f8fafc',
-                border: '1px solid var(--color-border)',
-                borderRadius: 6,
-                fontSize: '0.75rem',
-                color: 'var(--color-text-secondary)',
-                lineHeight: 1.5,
-              }}
-            >
-              <strong>Scientific Validation Note:</strong> The scientific core was audited and frozen.
-              On the held-out test set, PINN-Cal V4 achieves superior calibration performance (−14.81 dB NMSE)
-              by combining closed-form physics preconditioning with bounded neural residual correction.
-            </div>
-          </div>
-        </div>
-      </div>
+      </EngineeringPanel>
     </div>
   );
 };

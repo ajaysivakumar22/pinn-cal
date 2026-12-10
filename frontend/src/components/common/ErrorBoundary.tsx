@@ -43,37 +43,27 @@ export class ChartErrorBoundary extends Component<ErrorBoundaryProps, ErrorBound
             alignItems: 'center',
             justifyContent: 'center',
             padding: '32px 24px',
-            background: '#fef2f2',
-            border: '1px solid #fecaca',
-            borderRadius: '8px',
-            color: '#991b1b',
+            background: 'var(--ds-status-error-bg)',
+            border: '1px solid var(--ds-status-error-border)',
+            borderRadius: 'var(--ds-radius-sm)',
+            color: 'var(--ds-status-error)',
             textAlign: 'center',
             minHeight: '220px',
             gap: '12px',
           }}
           role="alert"
         >
-          <div style={{ fontSize: '1.75rem' }}>⚠️</div>
+          <div style={{ fontSize: '1.75rem' }} aria-hidden="true">⚠️</div>
           <div style={{ fontWeight: 700, fontSize: '0.9375rem' }}>
             {this.props.fallbackTitle || 'Visualization failed to render.'}
           </div>
-          <p style={{ fontSize: '0.8125rem', color: '#b91c1c', maxWidth: '420px', margin: 0 }}>
+          <p style={{ fontSize: '0.8125rem', color: 'var(--ds-text-main)', maxWidth: '420px', margin: 0 }}>
             {this.state.error?.message || 'An unexpected rendering error occurred in the chart subsystem.'}
           </p>
           <button
+            type="button"
             onClick={this.handleRetry}
-            style={{
-              marginTop: '8px',
-              padding: '8px 18px',
-              background: '#dc2626',
-              color: '#ffffff',
-              border: 'none',
-              borderRadius: '6px',
-              fontWeight: 600,
-              fontSize: '0.8125rem',
-              cursor: 'pointer',
-              boxShadow: '0 2px 4px rgba(220, 38, 38, 0.2)',
-            }}
+            className="ds-btn ds-btn--danger ds-btn--sm"
           >
             Retry Rendering
           </button>

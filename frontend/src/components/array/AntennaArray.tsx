@@ -167,8 +167,12 @@ export const AntennaArray: React.FC = () => {
   const isPinnAvailable = simulationResult ? simulationResult.pinn_available === true : true;
   const targetAngle = config.target_angle_deg;
 
-  // Selected element index normalized (default to 16 if unselected)
-  const activeSelected = selectedElement ?? 16;
+  // Selected element index normalized (clamp safely when numElements < 17)
+  const fallbackIdx = numElements > 16 ? 16 : 0;
+  const activeSelected =
+    selectedElement !== null && selectedElement >= 0 && selectedElement < numElements
+      ? selectedElement
+      : fallbackIdx;
 
   // Canvas Geometry Dimensions: Dominant 64-Element Horizontal Linear Aperture
   const SVG_WIDTH = 1200;
@@ -200,14 +204,14 @@ export const AntennaArray: React.FC = () => {
         <div className="antenna-title-group">
           <div className="antenna-title-row">
             <h2 className="antenna-title">
-              LIVE 64-ELEMENT UNIFORM LINEAR ARRAY (ULA)
+              Live {numElements}-Element Uniform Linear Array (ULA)
             </h2>
-            <span className="antenna-tag-28ghz">28 GHz mmWAVE</span>
+            <span className="antenna-tag-28ghz">{(config.frequency_hz / 1e9).toFixed(0)} GHz mmWAVE</span>
             <span className="antenna-tag-badge">{currentModeConfig.badge}</span>
             <ConceptTrigger conceptKey="mutual_coupling" label="Coupling Physics" />
           </div>
           <p className="antenna-subtitle">
-            Primary Research Instrument · 64-Element Uniform Linear Array · 0.5 λ Inter-Element Spacing (5.35 mm) · Reciprocal Z-Matrix
+            Primary Research Instrument · {numElements}-Element Uniform Linear Array · {config.element_spacing_lambda.toFixed(2)} λ Inter-Element Spacing · Reciprocal Z-Matrix
           </p>
         </div>
 
@@ -233,17 +237,17 @@ export const AntennaArray: React.FC = () => {
       <div className="antenna-tech-strip" role="region" aria-label="Array Technical Parameters">
         <div className="tech-strip-item">
           <span className="strip-key">APERTURE:</span>
-          <span className="strip-val">64 ELEMENTS</span>
+          <span className="strip-val">{numElements} ELEMENTS</span>
         </div>
         <span className="strip-sep">·</span>
         <div className="tech-strip-item">
           <span className="strip-key">FREQUENCY:</span>
-          <span className="strip-val">28 GHz</span>
+          <span className="strip-val">{(config.frequency_hz / 1e9).toFixed(0)} GHz</span>
         </div>
         <span className="strip-sep">·</span>
         <div className="tech-strip-item">
           <span className="strip-key">INTER-ELEMENT SPACING:</span>
-          <span className="strip-val">0.5 λ (5.35 mm)</span>
+          <span className="strip-val">{config.element_spacing_lambda.toFixed(2)} λ</span>
         </div>
         <span className="strip-sep">·</span>
         <div className="tech-strip-item">
@@ -307,8 +311,8 @@ export const AntennaArray: React.FC = () => {
         <svg
           viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
           className="antenna-svg-canvas"
-          role="img"
-          aria-label={`Interactive 64-element uniform linear antenna array in ${currentModeConfig.label}`}
+          role="group"
+          aria-label={`Interactive ${numElements}-element uniform linear antenna array in ${currentModeConfig.label}`}
         >
           <defs>
             {/* Gradients */}
@@ -501,12 +505,19 @@ export const AntennaArray: React.FC = () => {
                   id={`element-patch-${idx + 1}`}
                   className="engineered-patch-element"
                   onClick={() => setSelectedElement(idx)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      setSelectedElement(idx);
+                    }
+                  }}
                   onMouseEnter={() => setHoveredIdx(idx)}
                   onMouseLeave={() => setHoveredIdx(null)}
                   style={{ cursor: 'pointer' }}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Element ${idx + 1} of 64: Phase ${vis.phaseVal.toFixed(1)}°, Gain ${vis.gainVal.toFixed(2)} dB`}
+                  aria-pressed={isSelected}
+                  aria-label={`Element ${idx + 1} of ${numElements}: Phase ${vis.phaseVal.toFixed(1)}°, Gain ${vis.gainVal.toFixed(2)} dB`}
                 >
                   {/* Selected Element Focus Ray & Halo (Requirement 18) */}
                   {isSelected && (

@@ -1,32 +1,48 @@
 import React from 'react';
 import { useAppStore } from '../../store/appStore';
+import {
+  EngineeringButton,
+  EngineeringEmptyState,
+  EngineeringPanel,
+  EngineeringSelect,
+  EngineeringStatusBadge,
+  FrankyMascot,
+  PropertyRow,
+} from '../ui';
 
 export const ElementInspector: React.FC = () => {
-  const { simulationResult, selectedElement, setSelectedElement } = useAppStore();
+  const { simulationResult, selectedElement, setSelectedElement, config } = useAppStore();
 
   const elements = simulationResult?.elements;
-  const numElements = elements?.length ?? 64;
+  const numElements = elements?.length ?? config.num_elements;
 
-  // Active element index fallback
-  const activeIdx = selectedElement !== null && selectedElement < numElements ? selectedElement : 16;
+  const fallbackIdx = numElements > 16 ? 16 : 0;
+  const activeIdx =
+    selectedElement !== null && selectedElement >= 0 && selectedElement < numElements
+      ? selectedElement
+      : fallbackIdx;
   const elem = elements?.[activeIdx];
   const n = activeIdx + 1;
 
   if (!elements || !elem) {
     return (
-      <div className="card element-inspector-card empty-state" style={{ padding: 40, textAlign: 'center' }}>
-        <div style={{ color: 'var(--color-text-secondary)' }}>
-          <div style={{ fontSize: '2.5rem', marginBottom: 12 }}>🔬</div>
-          <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--color-text-primary)', marginBottom: 6 }}>
-            Select an Antenna Element
-          </h3>
-          <p style={{ fontSize: '1rem', color: 'var(--color-text-secondary)', maxWidth: 420, margin: '0 auto' }}>
-            Click any element in the live 64-element ULA above to inspect its transceiver RF metrics and neural compensation state.
-          </p>
-        </div>
-      </div>
+      <EngineeringPanel
+        title="Element Inspector"
+        subtitle="320px Dock"
+        compact
+      >
+        <EngineeringEmptyState
+          title="Select an Antenna Element"
+          description="Click any element in the 64-element ULA canvas after running a simulation to inspect transceiver RF metrics and V4 compensation."
+          mascot={<FrankyMascot expression="analyzing" size="lg" placement="inspector" />}
+        />
+      </EngineeringPanel>
     );
   }
+
+  // Element physical ULA coordinate relative to aperture center (in wavelengths)
+  const spacingLambda = simulationResult.request?.element_spacing_lambda ?? config.element_spacing_lambda;
+  const positionLambda = (activeIdx - (numElements - 1) / 2) * spacingLambda;
 
   // 1. Observed / Impaired Values
   const obsPhaseError = elem.phase_error_deg;
@@ -35,13 +51,14 @@ export const ElementInspector: React.FC = () => {
   const hwMag = elem.hardware_magnitude;
   const isSevereImpaired = Math.abs(obsGainError) > 1.2 || Math.abs(obsPhaseError) > 12;
 
-  // 2. V4 Estimated Compensation Values: c_hat = c_prior + Δc
+  // 2. V4 Estimated Compensation Values (authoritative backend values)
   const pinnCr = elem.pinn_correction_real;
   const pinnCi = elem.pinn_correction_imag;
   const isPinnAvailable =
-    simulationResult?.pinn_available === true && pinnCr !== null && pinnCi !== null;
+    simulationResult.pinn_available === true && pinnCr !== null && pinnCi !== null;
   const cpRe = isPinnAvailable ? pinnCr : (elem.analytical_correction_real ?? 1.0);
   const cpIm = isPinnAvailable ? pinnCi : (elem.analytical_correction_imag ?? 0.0);
+
   let cMag = isPinnAvailable
     ? elem.pinn_correction_magnitude
     : elem.analytical_correction_magnitude;
@@ -108,319 +125,199 @@ export const ElementInspector: React.FC = () => {
       ? trueGain - pinnEstGain
       : elem.analytical_gain_residual_db ?? corrGainDb);
 
-  return (
-    <div className="card element-inspector-card" role="region" aria-label="Selected Element Detail Inspector">
-      {/* 1. INSPECTOR HEADER WITH ELEMENT NAVIGATION (Requirements 10 & 11) */}
-      <div className="inspector-header-bar">
-        {/* Element Indicator with Large Typography (24–32px) */}
-        <div className="inspector-badge-group">
-          <div className="inspector-element-badge">
-            ELEMENT #{n}
-          </div>
-          <div className="inspector-title-sub">
-            <h3 className="inspector-title">
-              Transceiver RF Microstrip Port #{n}
-            </h3>
-            <span className="inspector-port-impedance">
-              Port Input Impedance: Z_in = 73.1 + 42.5j Ω · Reciprocal S-Parameters
-            </span>
-          </div>
-        </div>
+  const fmtDeg = (v: number) => `${v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2)}°`;
+  const fmtDb = (v: number) => `${v > 0 ? `+${v.toFixed(2)}` : v.toFixed(2)} dB`;
 
-        {/* Stepper & Numeric Selector Controls */}
-        <div className="inspector-nav-controls">
-          <button
-            type="button"
-            className="btn btn-secondary inspector-nav-btn"
+  const elementOptions = Array.from({ length: numElements }, (_, i) => ({
+    value: String(i),
+    label: `Element #${i + 1}`,
+  }));
+
+  return (
+    <EngineeringPanel
+      title="Element Inspector"
+      subtitle={`Port ${n}/${numElements}`}
+      actions={
+        <span className="ds-inspector-badge">ELEMENT #{n}</span>
+      }
+      compact
+      className="element-inspector-card"
+    >
+      <div role="region" aria-label="Selected Element Detail Inspector">
+        {/* Compact Header & Stepper Navigation */}
+        <h3 className="ds-panel-title" style={{ marginBottom: 2 }}>
+          Transceiver RF Microstrip Port #{n}
+        </h3>
+        <p className="ds-inspector-sub">
+          ULA Position: <span className="ds-num">{positionLambda >= 0 ? `+${positionLambda.toFixed(2)}` : positionLambda.toFixed(2)} λ</span> · Z_in = 73.1 + 42.5j Ω
+        </p>
+
+        <div className="ds-inspector-nav">
+          <EngineeringButton
+            compact
             onClick={() => setSelectedElement(Math.max(0, activeIdx - 1))}
             disabled={activeIdx === 0}
             title="Inspect previous element"
           >
             ◀ Prev
-          </button>
-
-          <div className="inspector-element-counter" title="Current element out of 64">
-            <span className="counter-curr">{n}</span>
-            <span className="counter-sep">/</span>
-            <span className="counter-total">{numElements}</span>
-          </div>
-
-          <button
-            type="button"
-            className="btn btn-secondary inspector-nav-btn"
+          </EngineeringButton>
+          <EngineeringSelect
+            label="Jump to element"
+            aria-label="Directly jump to element"
+            options={elementOptions}
+            value={String(activeIdx)}
+            onChange={(e) => setSelectedElement(Number(e.target.value))}
+            containerClassName="ds-field--inline"
+            style={{ height: 24, fontSize: 11 }}
+          />
+          <EngineeringButton
+            compact
             onClick={() => setSelectedElement(Math.min(numElements - 1, activeIdx + 1))}
             disabled={activeIdx === numElements - 1}
             title="Inspect next element"
           >
             Next ▶
-          </button>
+          </EngineeringButton>
+        </div>
 
-          {/* Quick Element Selector Dropdown */}
-          <div className="inspector-dropdown-wrapper">
-            <label htmlFor="element-quick-select" className="sr-only">Jump to element</label>
-            <select
-              id="element-quick-select"
-              className="form-select inspector-select"
-              value={activeIdx}
-              onChange={(e) => setSelectedElement(Number(e.target.value))}
-              aria-label="Directly jump to element"
-            >
-              {Array.from({ length: numElements }, (_, i) => (
-                <option key={i} value={i}>
-                  Element #{i + 1}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Quick Jump Pills */}
-          <div className="inspector-quick-pills">
-            <button
-              type="button"
-              className={`pill-btn ${activeIdx === 0 ? 'active' : ''}`}
-              onClick={() => setSelectedElement(0)}
-              title="Jump to element 1 (aperture edge)"
-            >
-              #1
-            </button>
-            <button
-              type="button"
-              className={`pill-btn ${activeIdx === 31 ? 'active' : ''}`}
+        <div className="ds-preset-row" style={{ marginBottom: 8 }}>
+          <EngineeringButton
+            compact
+            variant={activeIdx === 0 ? 'secondary' : 'default'}
+            onClick={() => setSelectedElement(0)}
+          >
+            #1
+          </EngineeringButton>
+          {numElements >= 32 && (
+            <EngineeringButton
+              compact
+              variant={activeIdx === 31 ? 'secondary' : 'default'}
               onClick={() => setSelectedElement(31)}
-              title="Jump to element 32 (aperture center)"
             >
               #32
-            </button>
-            <button
-              type="button"
-              className={`pill-btn ${activeIdx === 63 ? 'active' : ''}`}
-              onClick={() => setSelectedElement(63)}
-              title="Jump to element 64 (aperture edge)"
-            >
-              #64
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* 2. FOUR COMPARATIVE STATE CARDS (Requirements 5, 6, 7, 8, 10, 22) */}
-      <div className="inspector-states-grid">
-        {/* CARD 01 — IDEAL EXCITATION (REFERENCE) */}
-        <div className="state-detail-card card-ideal">
-          <div className="state-card-header">
-            <div className="state-card-num-title">
-              <span className="state-mini-badge state-badge-ideal">01</span>
-              <h4 className="state-card-title">IDEAL EXCITATION</h4>
-            </div>
-            <span className="state-role-tag role-reference">REFERENCE</span>
-          </div>
-
-          <p className="state-card-desc">
-            Theoretical unit amplitude excitation with progressive steering delay.
-          </p>
-
-          <div className="state-metric-rows">
-            <div className="metric-row">
-              <span className="metric-label">Phase (ϕ_ideal):</span>
-              <span className="inspector-metric-val metric-blue">
-                {elem.ideal_phase_deg > 0 ? `+${elem.ideal_phase_deg.toFixed(2)}°` : `${elem.ideal_phase_deg.toFixed(2)}°`}
-              </span>
-            </div>
-            <div className="metric-row">
-              <span className="metric-label">Gain / Magnitude:</span>
-              <span className="inspector-metric-val metric-blue">
-                0.00 dB <span className="val-sub">(1.000)</span>
-              </span>
-            </div>
-            <div className="metric-row sub-row">
-              <span className="metric-label">Complex Excitation:</span>
-              <span className="metric-val-mono">
-                {elem.ideal_real.toFixed(3)} + {elem.ideal_imag >= 0 ? '+' : ''}{elem.ideal_imag.toFixed(3)}j
-              </span>
-            </div>
-          </div>
+            </EngineeringButton>
+          )}
+          <EngineeringButton
+            compact
+            variant={activeIdx === numElements - 1 ? 'secondary' : 'default'}
+            onClick={() => setSelectedElement(numElements - 1)}
+          >
+            #{numElements}
+          </EngineeringButton>
         </div>
 
-        {/* CARD 02 — OBSERVED / IMPAIRED */}
-        <div className={`state-detail-card card-hardware ${isSevereImpaired ? 'border-alert' : ''}`}>
-          <div className="state-card-header">
-            <div className="state-card-num-title">
-              <span className="state-mini-badge state-badge-hardware">02</span>
-              <h4 className="state-card-title">OBSERVED / IMPAIRED</h4>
+        <div className="ds-inspector-sections">
+          {/* 01 — IDEAL EXCITATION */}
+          <div className="ds-inspector-section">
+            <div className="ds-inspector-sec-head">
+              <h4 className="ds-inspector-sec-title">01 · Ideal Excitation</h4>
+              <EngineeringStatusBadge tone="info" label="Reference" />
             </div>
-            <span className={`state-role-tag ${isSevereImpaired ? 'role-alert' : 'role-impaired'}`}>
-              {isSevereImpaired ? 'SEVERE IMPAIRMENT' : 'HARDWARE STATE'}
-            </span>
+            <PropertyRow label="Phase (ϕ_ideal)" value={fmtDeg(elem.ideal_phase_deg)} />
+            <PropertyRow label="Magnitude / Gain" value={`${elem.ideal_magnitude.toFixed(3)} (0.00 dB)`} />
+            <PropertyRow
+              label="Complex Ideal"
+              value={`${elem.ideal_real.toFixed(3)} ${elem.ideal_imag >= 0 ? '+' : ''}${elem.ideal_imag.toFixed(3)}j`}
+            />
           </div>
 
-          <p className="state-card-desc">
-            Transceiver state disturbed by reciprocal mutual coupling and RF error.
-          </p>
-
-          <div className="state-metric-rows">
-            <div className="metric-row">
-              <span className="metric-label">Phase Impairment:</span>
-              <span className={`inspector-metric-val ${Math.abs(obsPhaseError) > 10 ? 'metric-red' : 'metric-amber'}`}>
-                {obsPhaseError > 0 ? `+${obsPhaseError.toFixed(2)}°` : `${obsPhaseError.toFixed(2)}°`}
-              </span>
+          {/* 02 — OBSERVED / IMPAIRED HARDWARE */}
+          <div className="ds-inspector-section ds-inspector-section--impaired">
+            <div className="ds-inspector-sec-head">
+              <h4 className="ds-inspector-sec-title">02 · Observed / Impaired</h4>
+              <EngineeringStatusBadge
+                tone={isSevereImpaired ? 'error' : 'warning'}
+                label={isSevereImpaired ? 'Severe' : 'Impaired'}
+              />
             </div>
-            <div className="metric-row">
-              <span className="metric-label">Gain Impairment:</span>
-              <span className={`inspector-metric-val ${Math.abs(obsGainError) > 1.0 ? 'metric-red' : 'metric-amber'}`}>
-                {obsGainError > 0 ? `+${obsGainError.toFixed(2)} dB` : `${obsGainError.toFixed(2)} dB`}
-              </span>
-            </div>
-            <div className="metric-row sub-row">
-              <span className="metric-label">Hardware Excitation (V_hw):</span>
-              <span className="metric-val-mono">
-                {hwMag.toFixed(3)} ∠{hwPhase > 0 ? `+${hwPhase.toFixed(1)}°` : `${hwPhase.toFixed(1)}°`}
-              </span>
-            </div>
-            <div className="metric-row sub-row">
-              <span className="metric-label">Observed Current (I_obs):</span>
-              <span className="metric-val-mono">
-                {elem.observed_real.toFixed(4)} + {elem.observed_imag >= 0 ? '+' : ''}{elem.observed_imag.toFixed(4)}j
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {/* CARD 03 — V4 ESTIMATED COMPENSATION */}
-        <div className="state-detail-card card-pinn">
-          <div className="state-card-header">
-            <div className="state-card-num-title">
-              <span className="state-mini-badge state-badge-pinn">03</span>
-              <h4 className="state-card-title">V4 ESTIMATED COMPENSATION</h4>
-            </div>
-            <span className="state-role-tag role-pinn">
-              {isPinnAvailable ? 'V4 ESTIMATE' : 'ANALYTICAL BASELINE'}
-            </span>
+            <PropertyRow label="Phase Impairment" value={fmtDeg(obsPhaseError)} />
+            <PropertyRow label="Gain Impairment" value={fmtDb(obsGainError)} />
+            <PropertyRow
+              label="Hardware V_hw"
+              value={`${hwMag.toFixed(3)} ∠${hwPhase > 0 ? `+${hwPhase.toFixed(1)}` : hwPhase.toFixed(1)}°`}
+            />
+            <PropertyRow
+              label="Observed I_obs"
+              value={`${elem.observed_real.toFixed(4)} ${elem.observed_imag >= 0 ? '+' : ''}${elem.observed_imag.toFixed(4)}j`}
+            />
           </div>
 
-          <p className="state-card-desc">
-            {isPinnAvailable
-              ? 'Complex compensation weights ĉ = c_prior + Δc estimated by PINN-Cal V4.'
-              : 'Analytical baseline compensation weights (PINN-Cal V4 unavailable fallback).'}
-          </p>
-
-          <div className="state-metric-rows">
-            <div className="metric-row">
-              <span className="metric-label">
-                {isPinnAvailable ? 'Final PINN Phase (∠ĉ):' : 'Analytical Phase (∠c_ana):'}
-              </span>
-              <span className="inspector-metric-val metric-purple">
-                {cPhase > 0 ? `+${cPhase.toFixed(2)}°` : `${cPhase.toFixed(2)}°`}
-              </span>
+          {/* 03 — V4 ESTIMATED COMPENSATION + DECOMPOSITION */}
+          <div className={`ds-inspector-section ${isPinnAvailable ? 'ds-inspector-section--pinn' : 'ds-inspector-section--prior'}`}>
+            <div className="ds-inspector-sec-head">
+              <h4 className="ds-inspector-sec-title">03 · V4 Estimated Compensation</h4>
+              <EngineeringStatusBadge
+                tone={isPinnAvailable ? 'info' : 'warning'}
+                label={isPinnAvailable ? 'PINN V4' : 'Analytical'}
+              />
             </div>
-            <div className="metric-row">
-              <span className="metric-label">
-                {isPinnAvailable ? 'Final PINN Gain (|ĉ|):' : 'Analytical Gain (|c_ana|):'}
-              </span>
-              <span className="inspector-metric-val metric-purple">
-                {cGainDb > 0 ? `+${cGainDb.toFixed(2)} dB` : `${cGainDb.toFixed(2)} dB`}{' '}
-                <span className="val-sub">({cMag.toFixed(3)})</span>
-              </span>
-            </div>
-            <div className="metric-row sub-row">
-              <span className="metric-label">
-                {isPinnAvailable ? 'Final PINN Correction (ĉ_n):' : 'Analytical Fallback (c_ana,n):'}
-              </span>
-              <span className="metric-val-mono">
-                {cpRe.toFixed(4)} + {cpIm >= 0 ? '+' : ''}{cpIm.toFixed(4)}j
-              </span>
-            </div>
+            <p className="ds-inspector-sec-desc">
+              {isPinnAvailable
+                ? 'Complex compensation weights ĉ = c_prior + Δc estimated by PINN-Cal V4.'
+                : 'Analytical baseline compensation weights (PINN-Cal V4 unavailable fallback).'}
+            </p>
+            <PropertyRow
+              label={isPinnAvailable ? 'Final PINN Phase (∠ĉ)' : 'Analytical Phase (∠c_ana)'}
+              value={fmtDeg(cPhase)}
+            />
+            <PropertyRow
+              label={isPinnAvailable ? 'Final PINN Gain (|ĉ|)' : 'Analytical Gain (|c_ana|)'}
+              value={`${fmtDb(cGainDb)} (${cMag.toFixed(3)})`}
+            />
+            <PropertyRow
+              label={isPinnAvailable ? 'Final PINN Correction (ĉ_n):' : 'Analytical Fallback (c_ana,n):'}
+              value={`${cpRe.toFixed(4)} ${cpIm >= 0 ? '+' : ''}${cpIm.toFixed(4)}j`}
+            />
             {isPinnAvailable ? (
               <>
-                <div className="metric-row sub-row">
-                  <span className="metric-label">Physics Prior (c_prior):</span>
-                  <span className="metric-val-mono">
-                    {priorMag !== null && priorPhase !== null && priorRe !== null && priorIm !== null
-                      ? `${priorMag.toFixed(3)} ∠${priorPhase > 0 ? `+${priorPhase.toFixed(1)}°` : `${priorPhase.toFixed(1)}°`} (${priorRe.toFixed(4)} ${priorIm >= 0 ? '+' : ''}${priorIm.toFixed(4)}j)`
-                      : '—'}
-                  </span>
-                </div>
-                <div className="metric-row sub-row">
-                  <span className="metric-label">Learned Residual (Δc, net output):</span>
-                  <span className="metric-val-mono">
-                    {resMag !== null && resPhase !== null && resRe !== null && resIm !== null
-                      ? `${resMag.toFixed(4)} ∠${resPhase > 0 ? `+${resPhase.toFixed(1)}°` : `${resPhase.toFixed(1)}°`} (${resRe.toFixed(4)} ${resIm >= 0 ? '+' : ''}${resIm.toFixed(4)}j)`
-                      : '—'}
-                  </span>
-                </div>
+                <PropertyRow
+                  label="Physics Prior (c_prior):"
+                  value={
+                    priorMag !== null && priorPhase !== null && priorRe !== null && priorIm !== null
+                      ? `${priorMag.toFixed(3)} ∠${priorPhase > 0 ? `+${priorPhase.toFixed(1)}` : priorPhase.toFixed(1)}° (${priorRe.toFixed(4)} ${priorIm >= 0 ? '+' : ''}${priorIm.toFixed(4)}j)`
+                      : '—'
+                  }
+                />
+                <PropertyRow
+                  label="Learned Residual (Δc, net output):"
+                  value={
+                    resMag !== null && resPhase !== null && resRe !== null && resIm !== null
+                      ? `${resMag.toFixed(4)} ∠${resPhase > 0 ? `+${resPhase.toFixed(1)}` : resPhase.toFixed(1)}° (${resRe.toFixed(4)} ${resIm >= 0 ? '+' : ''}${resIm.toFixed(4)}j)`
+                      : '—'
+                  }
+                />
               </>
             ) : (
-              <div className="metric-row sub-row">
-                <span className="metric-label">PINN V4 Decomposition:</span>
-                <span className="metric-val-mono">Unavailable (analytical fallback)</span>
-              </div>
+              <PropertyRow
+                label="PINN V4 Decomposition:"
+                value="Unavailable (analytical fallback)"
+              />
             )}
           </div>
-        </div>
 
-        {/* CARD 04 — POST-COMPENSATION STATE */}
-        <div className="state-detail-card card-calibrated">
-          <div className="state-card-header">
-            <div className="state-card-num-title">
-              <span className="state-mini-badge state-badge-calibrated">04</span>
-              <h4 className="state-card-title">POST-COMPENSATION STATE</h4>
+          {/* 04 — POST-COMPENSATION STATE */}
+          <div className="ds-inspector-section ds-inspector-section--restored">
+            <div className="ds-inspector-sec-head">
+              <h4 className="ds-inspector-sec-title">04 · Post-Compensation State</h4>
+              <EngineeringStatusBadge tone="success" label="Restored" />
             </div>
-            <span className="state-role-tag role-restored">RESTORED STATE</span>
+            <PropertyRow label="Restored Phase" value={fmtDeg(corrPhase)} />
+            <PropertyRow label="Restored Gain" value={`${fmtDb(corrGainDb)} (${corrMag.toFixed(3)})`} />
+            <PropertyRow label="Phase Residual" value={fmtDeg(displayPhaseRes)} />
+            <PropertyRow label="Gain Residual" value={fmtDb(displayGainRes)} />
           </div>
 
-          <p className="state-card-desc">
-            Restored array excitation: V_post,n = V_hw,n · ĉ_n.
-          </p>
-
-          <div className="state-metric-rows">
-            <div className="metric-row">
-              <span className="metric-label">Restored Phase:</span>
-              <span className="inspector-metric-val metric-green">
-                {corrPhase > 0 ? `+${corrPhase.toFixed(2)}°` : `${corrPhase.toFixed(2)}°`}
-              </span>
+          {/* 05 — SIMULATION TRUTH BENCHMARK */}
+          <div className="ds-inspector-section" role="note" aria-label="Simulation Benchmark Reference">
+            <div className="ds-inspector-sec-head">
+              <h4 className="ds-inspector-sec-title">Simulation Ground Truth</h4>
+              <EngineeringStatusBadge tone="neutral" label="Ref" />
             </div>
-            <div className="metric-row">
-              <span className="metric-label">Restored Gain:</span>
-              <span className="inspector-metric-val metric-green">
-                {corrGainDb > 0 ? `+${corrGainDb.toFixed(2)} dB` : `${corrGainDb.toFixed(2)} dB`}{' '}
-                <span className="val-sub">({corrMag.toFixed(3)})</span>
-              </span>
-            </div>
-            <div className="metric-row sub-row">
-              <span className="metric-label">Residual Phase Error:</span>
-              <span className="metric-val-mono highlight-green">
-                {displayPhaseRes > 0 ? `+${displayPhaseRes.toFixed(2)}°` : `${displayPhaseRes.toFixed(2)}°`}
-              </span>
-            </div>
+            <PropertyRow label="True Phase Error" value={fmtDeg(truePhase)} />
+            <PropertyRow label="True Gain Error" value={fmtDb(trueGain)} />
           </div>
         </div>
       </div>
-
-      {/* 3. SIMULATION BENCHMARK REFERENCE STRIP (Requirement 22) */}
-      <div className="inspector-validation-strip" role="note" aria-label="Simulation Benchmark Reference">
-        <div className="validation-strip-left">
-          <span className="strip-info-icon">🔬</span>
-          <span className="strip-title">SIMULATION BENCHMARK REFERENCE:</span>
-          <span className="strip-note">Ground truth values from simulation engine — closed to physical neural inference.</span>
-        </div>
-        <div className="validation-strip-metrics">
-          <div className="val-chip">
-            <span className="val-k">True Phase Error:</span>
-            <span className="val-v">{truePhase > 0 ? `+${truePhase.toFixed(2)}°` : `${truePhase.toFixed(2)}°`}</span>
-          </div>
-          <div className="val-chip">
-            <span className="val-k">True Gain Error:</span>
-            <span className="val-v">{trueGain > 0 ? `+${trueGain.toFixed(2)} dB` : `${trueGain.toFixed(2)} dB`}</span>
-          </div>
-          <div className="val-chip highlight-res">
-            <span className="val-k">Phase Residual:</span>
-            <span className="val-v">{displayPhaseRes > 0 ? `+${displayPhaseRes.toFixed(2)}°` : `${displayPhaseRes.toFixed(2)}°`}</span>
-          </div>
-          <div className="val-chip highlight-res">
-            <span className="val-k">Gain Residual:</span>
-            <span className="val-v">{displayGainRes > 0 ? `+${displayGainRes.toFixed(2)} dB` : `${displayGainRes.toFixed(2)} dB`}</span>
-          </div>
-        </div>
-      </div>
-    </div>
+    </EngineeringPanel>
   );
 };

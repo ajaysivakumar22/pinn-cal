@@ -140,8 +140,7 @@ const getInitialTheme = (): AppTheme => {
       document.documentElement.setAttribute('data-theme', saved);
       return saved;
     }
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    const initial: AppTheme = prefersDark ? 'dark' : 'light';
+    const initial: AppTheme = 'light';
     document.documentElement.setAttribute('data-theme', initial);
     return initial;
   } catch {

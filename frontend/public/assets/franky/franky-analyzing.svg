@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" fill="none">
+  <!-- Post-timeskip Franky (Analyzing): inspecting RF telemetry waveform -->
+  <g stroke="#263442" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M10 58c0-9 6-15 22-15s22 6 22 15v2H10v-2z" fill="#285F91"/>
+    <path d="M10 52c0-4 3-7 7-7h3v8h-10v-1zM54 52c0-4-3-7-7-7h-3v8h10v-1z" fill="#B8C4D1"/>
+    <path d="M26 43l6 8 6-8" fill="#FFFFFF"/>
+    <rect x="27" y="37" width="10" height="7" rx="2" fill="#F6D2B2"/>
+    <path d="M20 23h24v12c0 4.5-4.5 7.5-12 7.5S20 39.5 20 35V23z" fill="#F6D2B2"/>
+    <!-- Pompadour -->
+    <path d="M18 24c-2-7 3-15 11-16 3-.4 6-3 10-2 4 1 7 5 7 11 0 3-1 5-2 7H18z" fill="#477DAA"/>
+    <path d="M24 14c4-4 11-4 16 0" stroke="#EEF4FA" stroke-width="1.6"/>
+    <!-- Focused eyes peering slightly over lowered glasses -->
+    <circle cx="25.5" cy="22" r="1.3" fill="#263442" stroke="none"/>
+    <circle cx="38.5" cy="22" r="1.3" fill="#263442" stroke="none"/>
+    <rect x="20" y="24" width="11" height="6" rx="1.5" fill="#1B2A38"/>
+    <rect x="33" y="24" width="11" height="6" rx="1.5" fill="#1B2A38"/>
+    <line x1="31" y1="26.5" x2="33" y2="26.5"/>
+    <path d="M30 30l2 3.5h-2" fill="none"/>
+    <line x1="27" y1="36.5" x2="37" y2="36.5"/>
+    <!-- RF Oscilloscope / Phase Diagnostic Card Badge (Bottom Right) -->
+    <rect x="40" y="42" width="21" height="17" rx="2" fill="#FFFFFF"/>
+    <path d="M43 51l3-4 4 7 4-6 4 3" stroke="#285F91" stroke-width="2" fill="none"/>
+  </g>
+</svg>

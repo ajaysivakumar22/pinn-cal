@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { useAppStore } from '../../store/appStore';
+import { FrankyMascot } from '../ui';
 
 export const StarCelebration: React.FC = () => {
   const { showStarCelebration, setShowStarCelebration, simulationResult } = useAppStore();
@@ -21,11 +22,7 @@ export const StarCelebration: React.FC = () => {
 
   return (
     <div className="star-celebration-toast" role="status" aria-live="polite">
-      <div className="star-celebration-stars">
-        <span className="star-burst">★</span>
-        <span className="star-burst small">★</span>
-        <span className="star-burst gold">★</span>
-      </div>
+      <FrankyMascot expression="complete" size="sm" placement="completion" decorative />
       <div className="star-celebration-body">
         <div className="star-celebration-title">★ SUPER!! CALIBRATION VERIFIED!</div>
         <div className="star-celebration-subtitle">

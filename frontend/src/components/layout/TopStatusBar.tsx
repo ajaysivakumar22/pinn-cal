@@ -1,138 +1,143 @@
 import React from 'react';
 import { useAppStore } from '../../store/appStore';
-import { StatusChip } from '../common/StatusChip';
+import type { ActiveView } from '../../types/api';
 import { ThemeToggle } from '../common/ThemeToggle';
+import { EngineeringButton } from '../ui';
+import {
+  formatSignedDegrees,
+  getRuntimeTelemetrySummary,
+} from '../../utils/runtimeStatus';
 
 export interface TopStatusBarProps {
   onOpenMobileNav: () => void;
   className?: string;
 }
 
+const VIEW_TITLES: Record<ActiveView, string> = {
+  overview: 'Overview',
+  simulation: 'Live Array & Inspector',
+  dashboard: 'Live Array & Inspector',
+  calibration: 'Calibration Console',
+  beam: 'Beam Restoration Lab',
+  robustness: 'Robustness Lab',
+  research: 'Research & Benchmarks',
+  system: 'System & Diagnostics',
+};
+
 export const TopStatusBar: React.FC<TopStatusBarProps> = ({
   onOpenMobileNav,
   className = '',
 }) => {
   const {
+    activeView,
     config,
-    simulationResult,
     systemStatus,
     health,
     modelStatus,
+    setIsHowItWorksOpen,
   } = useAppStore();
 
-  const isBackendOk = health?.status === 'ok';
-  const cudaOk = systemStatus?.cuda_available ?? false;
-  const gpuName = systemStatus?.gpu_name || 'NVIDIA GTX 1650';
+  const telemetry = getRuntimeTelemetrySummary(health, systemStatus, modelStatus);
   const targetAngle = config.target_angle_deg;
-
-  // Parameter and version strings from live metadata
-  const paramCount = modelStatus?.trainable_parameters
-    ? modelStatus.trainable_parameters.toLocaleString()
-    : '33,088';
-  const versionString = modelStatus?.version
-    ? `V${modelStatus.version}`
-    : 'V4.0.0';
+  const workspaceLabel = VIEW_TITLES[activeView] ?? 'Overview';
 
   return (
     <header
-      className={`app-top-header ${className}`}
+      className={`ds-shell-header ${className}`.trim()}
       role="banner"
       aria-label="Application Telemetry and Status Header"
     >
-      {/* Left Section: Mobile Menu Trigger + Brand + Array Geometry */}
-      <div className="top-header-left">
+      {/* Left: Mobile Drawer Trigger + Brand + Active Workspace + Array Spec */}
+      <div className="ds-shell-header-left">
         <button
           type="button"
-          className="mobile-nav-trigger-btn"
+          className="ds-mobile-menu-btn"
           onClick={onOpenMobileNav}
           aria-label="Open primary navigation rail"
         >
-          <span className="hamburger-line" />
-          <span className="hamburger-line" />
-          <span className="hamburger-line" />
+          ☰
         </button>
 
-        <div className="top-header-brand-mobile">
-          <span className="brand-name">PINN-Cal</span>
-          <span className="brand-v4-tag">V4</span>
+        <div className="ds-shell-brand">
+          <span className="ds-shell-brand-title">PINN-Cal</span>
+          <span className="ds-shell-brand-version">{telemetry.versionTag}</span>
+          <span className="ds-shell-brand-subtitle">Physics-Informed Neural Calibration</span>
         </div>
 
-        {/* Array Geometry Specification Pill */}
+        <span className="ds-shell-divider" aria-hidden="true" />
+
+        <div className="ds-shell-context-pill" title={`Active workspace: ${workspaceLabel}`}>
+          <span className="ds-shell-context-label">Workspace:</span>
+          <strong>{workspaceLabel}</strong>
+        </div>
+
         <div
-          className="aperture-spec-pill"
-          title={`Array geometry: ${config.num_elements}-element Uniform Linear Array (ULA), ${(config.frequency_hz / 1e9).toFixed(0)} GHz carrier frequency, ${config.element_spacing_lambda}λ spacing`}
+          className="ds-shell-spec-strip"
+          title={`Array geometry: ${config.num_elements}-element ULA, ${(config.frequency_hz / 1e9).toFixed(0)} GHz, ${config.element_spacing_lambda}λ, target ${targetAngle}°`}
         >
-          <span className="spec-dot" aria-hidden="true" />
-          <span className="spec-item"><strong>{config.num_elements}</strong> ELEMENTS</span>
-          <span className="spec-sep" aria-hidden="true">·</span>
-          <span className="spec-item"><strong>{(config.frequency_hz / 1e9).toFixed(0)} GHz</strong> mmWAVE</span>
-          <span className="spec-sep" aria-hidden="true">·</span>
-          <span className="spec-item">{config.element_spacing_lambda.toFixed(2)}λ</span>
-        </div>
-
-        {/* Target Heading Pill */}
-        <div className="target-heading-pill" title={`Target steering angle: ${targetAngle}°`}>
-          <span className="target-icon" aria-hidden="true">🎯</span>
-          <span className="target-label">TARGET:</span>
-          <strong className="target-val">
-            {targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}
-          </strong>
+          <span><strong>{config.num_elements}</strong> ELEMENTS</span>
+          <span aria-hidden="true">·</span>
+          <span><strong>{(config.frequency_hz / 1e9).toFixed(0)} GHz</strong> mmWAVE</span>
+          <span aria-hidden="true">·</span>
+          <span>{config.element_spacing_lambda.toFixed(2)}λ</span>
+          <span aria-hidden="true">·</span>
+          <span>
+            Target <strong>{formatSignedDegrees(targetAngle)}</strong>
+          </span>
         </div>
       </div>
 
-      {/* Right Section: Live Telemetry Status Chips + Theme Toggle */}
-      <div className="top-header-right">
-        {/* Backend Status Chip */}
-        <StatusChip
-          label="BACKEND"
-          value={isBackendOk ? 'ONLINE' : 'OFFLINE'}
-          status={isBackendOk ? 'online' : 'offline'}
-          title={`Backend status: ${isBackendOk ? 'Healthy' : 'Disconnected'}`}
-        />
+      {/* Right: Health & Model Chips + Supported App Actions + Compact Franky */}
+      <div className="ds-shell-header-right">
+        <div
+          className={`ds-shell-chip ${telemetry.backendOnline ? 'ds-shell-chip--ok' : 'ds-shell-chip--error'}`}
+          title={`Backend status: ${telemetry.backendTitleLabel}`}
+        >
+          <span className="ds-shell-chip-label">BACKEND</span>
+          <span className="ds-shell-chip-val">{telemetry.backendBadgeLabel}</span>
+        </div>
 
-        {/* Model Architecture & Parameter Chip (from live metadata) */}
-        <StatusChip
-          icon={<span className="chip-icon-symbol">🧠</span>}
-          label="PINN-Cal V4"
-          value={`${paramCount} PARAMETERS`}
-          status="info"
+        <div
+          className={`ds-shell-chip ${telemetry.modelLoaded ? 'ds-shell-chip--info' : 'ds-shell-chip--warn'}`}
           title={
             modelStatus
-              ? `${modelStatus.model_name} · ${paramCount} trainable parameters · δ=${modelStatus.tikhonov_delta}, α=${modelStatus.residual_alpha} · Checkpoint: ${modelStatus.checkpoint}`
-              : 'PINN-Cal V4 · 33,088 parameters · δ=0.15, α=0.50 · Frozen reference'
+              ? `${modelStatus.model_name} ${telemetry.versionTag} · ${telemetry.paramCountFormatted} parameters · δ=${modelStatus.tikhonov_delta}, α=${modelStatus.residual_alpha}`
+              : 'Model metadata unavailable (backend offline)'
           }
-        />
-
-        {/* Checkpoint Version Chip */}
-        <StatusChip
-          label="VERSION"
-          value={`${versionString} FROZEN`}
-          status="primary"
-          title="Frozen V4 Reference Model Checkpoint (seed 42)"
-        />
-
-        {/* CUDA Hardware Acceleration Chip */}
-        <StatusChip
-          label="CUDA ACCEL"
-          value={cudaOk ? 'ONLINE' : 'CPU MODE'}
-          status={cudaOk ? 'online' : 'warning'}
-          title={cudaOk ? `CUDA Hardware Acceleration Active: ${gpuName}` : 'CPU fallback execution'}
-        />
-
-        {/* Live Simulation Pointing Error (when result available) */}
-        {simulationResult && (
-          <div className="pointing-error-telemetry-chip">
-            <span className="telemetry-label">POINTING Δθ:</span>
-            <strong className="telemetry-number">
-              {Math.abs(simulationResult.metrics.pointing_error_deg).toFixed(2)}°
-            </strong>
-          </div>
-        )}
-
-        {/* Theme Toggle (Light / Dark) */}
-        <div className="top-header-theme-wrapper">
-          <ThemeToggle />
+        >
+          <span className="ds-shell-chip-label">PINN-Cal V4</span>
+          <span className="ds-shell-chip-val">{telemetry.paramCountFormatted} PARAMS</span>
         </div>
+
+        <div
+          className={`ds-shell-chip ${
+            !telemetry.backendOnline || !systemStatus
+              ? 'ds-shell-chip--error'
+              : telemetry.cudaAvailable
+                ? 'ds-shell-chip--ok'
+                : 'ds-shell-chip--warn'
+          }`}
+          title={
+            telemetry.backendOnline
+              ? `Compute hardware: ${telemetry.deviceFullName}`
+              : 'Compute hardware unavailable (backend offline)'
+          }
+        >
+          <span className="ds-shell-chip-label">CUDA ACCEL</span>
+          <span className="ds-shell-chip-val">{telemetry.computeChipValue}</span>
+        </div>
+
+        <EngineeringButton
+          variant="ghost"
+          compact
+          onClick={() => setIsHowItWorksOpen(true)}
+          title="Open PINN-Cal 8-step workflow overview"
+          className="ds-shell-how-btn"
+        >
+          How it Works
+        </EngineeringButton>
+
+        <ThemeToggle />
       </div>
     </header>
   );

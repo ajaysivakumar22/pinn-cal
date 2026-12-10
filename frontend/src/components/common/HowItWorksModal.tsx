@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 interface StepItem {
   num: string;
@@ -82,6 +82,17 @@ export const HowItWorksModal: React.FC<{ isOpen: boolean; onClose: () => void }>
 }) => {
   const [viewMode, setViewMode] = useState<'simple' | 'technical'>('simple');
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   return (
@@ -93,60 +104,42 @@ export const HowItWorksModal: React.FC<{ isOpen: boolean; onClose: () => void }>
       aria-labelledby="how-it-works-title"
     >
       <div
-        className="modal-content card"
+        className="modal-content ds-howitworks-dialog"
         onClick={(e) => e.stopPropagation()}
-        style={{
-          maxWidth: 780,
-          width: '94%',
-          maxHeight: '90vh',
-          overflowY: 'auto',
-          boxShadow: '0 25px 35px -10px rgba(0, 0, 0, 0.2)',
-          borderRadius: 12,
-        }}
       >
-        <div
-          className="card-header"
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: '16px 22px',
-            background: 'linear-gradient(180deg, #f8fafc 0%, #f1f5f9 100%)',
-            borderBottom: '1px solid #e2e8f0',
-          }}
-        >
-          <div>
-            <h2 id="how-it-works-title" style={{ fontSize: '1.25rem', fontWeight: 800, margin: 0, color: '#0f172a' }}>
+        <div className="ds-howitworks-header">
+          <div className="ds-howitworks-header-copy">
+            <h2 id="how-it-works-title" className="ds-howitworks-title">
               How PINN-Cal Works
             </h2>
-            <span style={{ fontSize: '0.8125rem', color: 'var(--color-text-secondary)', fontWeight: 500 }}>
+            <span className="ds-howitworks-subtitle">
               End-to-End 8-Stage Lifecycle: From RF Impairment to Beam Restoration
             </span>
           </div>
 
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div className="ds-howitworks-actions">
             {/* View Mode Switcher */}
-            <div className="btn-group" style={{ display: 'flex', background: '#e2e8f0', borderRadius: 6, padding: 2 }}>
+            <div className="ds-howitworks-mode-group" role="group" aria-label="Explanation detail mode">
               <button
-                className={`btn ${viewMode === 'simple' ? 'btn-primary' : 'btn-ghost'}`}
+                type="button"
+                className={`ds-btn ds-btn--sm ${viewMode === 'simple' ? 'ds-btn--primary' : 'ds-btn--ghost'}`}
                 onClick={() => setViewMode('simple')}
-                style={{ fontSize: '0.75rem', padding: '4px 10px', borderRadius: 4, fontWeight: 700 }}
               >
-                ★ Franky's Simple View
+                ★ Franky&apos;s Simple View
               </button>
               <button
-                className={`btn ${viewMode === 'technical' ? 'btn-primary' : 'btn-ghost'}`}
+                type="button"
+                className={`ds-btn ds-btn--sm ${viewMode === 'technical' ? 'ds-btn--primary' : 'ds-btn--ghost'}`}
                 onClick={() => setViewMode('technical')}
-                style={{ fontSize: '0.75rem', padding: '4px 10px', borderRadius: 4, fontWeight: 700 }}
               >
                 📐 Technical Physics View
               </button>
             </div>
 
             <button
-              className="btn btn-secondary"
+              type="button"
+              className="ds-btn ds-btn--sm ds-btn--secondary"
               onClick={onClose}
-              style={{ padding: '4px 10px', fontSize: '0.875rem', fontWeight: 700 }}
               aria-label="Close modal"
             >
               ✕
@@ -154,7 +147,7 @@ export const HowItWorksModal: React.FC<{ isOpen: boolean; onClose: () => void }>
           </div>
         </div>
 
-        <div className="card-body" style={{ padding: '20px 22px' }}>
+        <div className="ds-howitworks-body">
           <div className="how-it-works-pipeline">
             {STEPS.map((s, idx) => (
               <div key={s.num} className="how-it-works-step">
@@ -164,29 +157,19 @@ export const HowItWorksModal: React.FC<{ isOpen: boolean; onClose: () => void }>
                 </div>
 
                 <div className="step-body-col">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                    <span style={{ fontSize: '1.25rem' }}>{s.icon}</span>
-                    <h3 style={{ fontSize: '1.0625rem', fontWeight: 700, margin: 0, color: '#0f172a' }}>
+                  <div className="ds-howitworks-step-head">
+                    <span className="ds-howitworks-step-icon" aria-hidden="true">{s.icon}</span>
+                    <h3 className="ds-howitworks-step-title">
                       {s.title}
                     </h3>
                   </div>
 
-                  <p style={{ fontSize: '0.9375rem', lineHeight: 1.6, color: '#334155', margin: '4px 0 8px 0' }}>
+                  <p className="ds-howitworks-step-desc">
                     {viewMode === 'simple' ? s.simpleDesc : s.techDesc}
                   </p>
 
                   {viewMode === 'technical' && s.formula && (
-                    <div
-                      style={{
-                        padding: '6px 10px',
-                        background: '#f8fafc',
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 6,
-                        fontFamily: 'var(--font-mono)',
-                        fontSize: '0.8125rem',
-                        color: '#0f172a',
-                      }}
-                    >
+                    <div className="ds-howitworks-formula">
                       {s.formula}
                     </div>
                   )}
@@ -195,18 +178,7 @@ export const HowItWorksModal: React.FC<{ isOpen: boolean; onClose: () => void }>
             ))}
           </div>
 
-          <div
-            style={{
-              marginTop: 20,
-              padding: '12px 16px',
-              background: '#f0fdf4',
-              border: '1px solid #bbf7d0',
-              borderRadius: 8,
-              fontSize: '0.875rem',
-              color: '#166534',
-              lineHeight: 1.5,
-            }}
-          >
+          <div className="ds-howitworks-callout">
             <strong>Engineering Verification:</strong> The PINN-Cal application uses real PyTorch neural computation and
             validated electromagnetic physics. Ground truth is provided in simulation mode for evaluation purposes, while the
             PINN infers compensation solely from observed port currents.

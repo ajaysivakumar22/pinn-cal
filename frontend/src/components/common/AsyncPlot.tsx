@@ -2,8 +2,8 @@ import React, { lazy, Suspense } from 'react';
 import type { PlotParams } from 'react-plotly.js';
 import { ChartErrorBoundary } from './ErrorBoundary';
 
-// Lazy-load react-plotly.js so Plotly chunk is decoupled from critical initial bundle
-const LazyPlotComponent = lazy(() => import('react-plotly.js'));
+// Lazy-load modular Plotly component registering only scatter, scattergl, bar, and histogram
+const LazyPlotComponent = lazy(() => import('./PlotlyPlot'));
 
 export const AsyncPlot: React.FC<PlotParams & { fallbackHeight?: string | number }> = ({
   fallbackHeight = 320,
@@ -21,10 +21,10 @@ export const AsyncPlot: React.FC<PlotParams & { fallbackHeight?: string | number
               flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
-              background: '#f8fafc',
-              border: '1px dashed #cbd5e1',
-              borderRadius: '8px',
-              color: '#64748b',
+              background: 'var(--ds-bg-panel-subtle)',
+              border: '1px dashed var(--ds-border-strong)',
+              borderRadius: 'var(--ds-radius-sm)',
+              color: 'var(--ds-text-secondary)',
               fontSize: '0.8125rem',
               gap: '8px',
             }}

@@ -2,19 +2,34 @@ import React, { useMemo } from 'react';
 import { AsyncPlot as Plot } from '../components/common/AsyncPlot';
 import { useAppStore } from '../store/appStore';
 import { ConceptTrigger } from '../components/common/ConceptExplainer';
+import {
+  EngineeringButton,
+  EngineeringEmptyState,
+  EngineeringInput,
+  EngineeringLoading,
+  EngineeringMetric,
+  EngineeringNotice,
+  EngineeringPanel,
+  EngineeringSectionHeader,
+  EngineeringStatusBadge,
+  EngineeringToolbar,
+  ParameterGroup,
+  PropertyRow,
+  ToolbarDivider,
+} from '../components/ui';
+import { getPlotlyThemeTokens } from '../utils/plotlyTheme';
 
 export const BeamLab: React.FC = () => {
-  const { simulationResult, config, setConfig, runSimulation, simulateState, simulateError, setActiveView, theme, superMode } =
+  const { simulationResult, config, setConfig, runSimulation, simulateState, simulateError, setActiveView, superMode, theme } =
     useAppStore();
+  const pt = getPlotlyThemeTokens(theme);
 
   const beam = simulationResult?.beam;
-  const metrics = simulationResult?.metrics;
   const targetAngle = config.target_angle_deg;
   const isComputing = simulateState === 'computing';
   const hasResult = !!simulationResult && !!beam;
   const hasError = simulateState === 'error' || !!simulateError;
-
-  const isDark = theme === 'dark';
+  const isPinnActive = simulationResult?.pinn_available === true && beam?.pinn != null;
 
   // Primary Far-Field Radiation Pattern Traces
   const chartData = useMemo(() => {
@@ -25,35 +40,35 @@ export const BeamLab: React.FC = () => {
         key: 'ideal',
         label: 'Ideal Target Pattern (Synthesized)',
         trace: beam.ideal,
-        color: '#16a34a',
-        width: 2,
+        color: '#287A52',
+        width: 1.8,
         dash: 'dash',
       },
       {
         key: 'uncalibrated',
         label: 'Uncalibrated / Impaired (Distorted)',
         trace: beam.uncalibrated,
-        color: '#dc2626',
-        width: 2.2,
+        color: '#B83A3A',
+        width: 2.0,
         dash: 'solid',
       },
       {
         key: 'analytical',
         label: 'Analytical Baseline (Compensated)',
         trace: beam.analytical,
-        color: '#0891b2',
+        color: '#B7791F',
         width: 2.2,
         dash: 'solid',
       },
     ];
 
-    if (beam.pinn && simulationResult?.pinn_available) {
+    if (isPinnActive && beam.pinn) {
       defs.push({
         key: 'pinn',
         label: 'PINN-Cal V4 (Restored Pattern)',
         trace: beam.pinn,
-        color: '#ea580c',
-        width: 3.0,
+        color: '#285F91',
+        width: 2.8,
         dash: 'solid',
       });
     }
@@ -66,633 +81,455 @@ export const BeamLab: React.FC = () => {
         type: 'scatter' as const,
         mode: 'lines' as const,
         name: d.label,
-        line: { color: d.color, width: d.width, dash: d.dash as any },
-        hovertemplate: `<b>%{data.name}</b><br>Angle θ: %{x:.1f}°<br>Radiation Power: %{y:.2f} dB<extra></extra>`,
+        line: { color: d.color, width: d.width, dash: d.dash as 'solid' | 'dash' },
+        hovertemplate: `<b>%{data.name}</b><br>Angle θ: %{x:.1f}°<br>Power P(θ): %{y:.2f} dB<extra></extra>`,
       }));
-  }, [beam, simulationResult?.pinn_available]);
+  }, [beam, isPinnActive]);
 
-  // Target angle marker & Computed Peak marker
   const shapes = useMemo(() => {
-    const s: any[] = [
-      // Commanded Target Angle
+    const s: Array<{
+      type: 'line';
+      x0: number;
+      x1: number;
+      y0: number;
+      y1: number;
+      line: { color: string; width: number; dash: 'dot' | 'dash' };
+    }> = [
       {
-        type: 'line' as const,
+        type: 'line',
         x0: targetAngle,
         x1: targetAngle,
         y0: -50,
         y1: 4,
-        line: { color: '#0284c7', width: 2, dash: 'dot' as const },
+        line: { color: '#287A52', width: 1.5, dash: 'dot' },
       },
     ];
 
-    // PINN-Cal V4 Peak Marker if available
-    if (beam?.pinn) {
+    if (isPinnActive && beam?.pinn) {
       s.push({
-        type: 'line' as const,
+        type: 'line',
         x0: beam.pinn.peak_angle_deg,
         x1: beam.pinn.peak_angle_deg,
         y0: -50,
         y1: 4,
-        line: { color: '#ea580c', width: 1.5, dash: 'dash' as const },
+        line: { color: '#285F91', width: 1.5, dash: 'dash' },
       });
     }
 
     return s;
-  }, [targetAngle, beam?.pinn]);
+  }, [targetAngle, beam, isPinnActive]);
 
   const annotations = useMemo(() => {
     if (!beam) return [];
 
-    const ann: any[] = [
+    const ann: Array<Record<string, unknown>> = [
       {
         x: targetAngle,
         y: 2,
-        xref: 'x' as const,
-        yref: 'y' as const,
+        xref: 'x',
+        yref: 'y',
+        ax: -46,
+        ay: -20,
         text: `Target: ${targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}`,
         showarrow: true,
         arrowhead: 2,
         arrowsize: 1,
-        arrowwidth: 1.5,
-        arrowcolor: '#0284c7',
-        font: { family: "'JetBrains Mono', monospace", size: 10, color: '#0369a1' },
-        bgcolor: isDark ? '#082f49' : '#e0f2fe',
-        bordercolor: '#38bdf8',
+        arrowwidth: 1.2,
+        arrowcolor: '#287A52',
+        font: { family: "'JetBrains Mono', monospace", size: 10, color: pt.targetAnnotationText },
+        bgcolor: pt.targetAnnotationBg,
+        bordercolor: pt.targetAnnotationBorder,
         borderwidth: 1,
         borderpad: 3,
       },
     ];
 
-    if (beam.pinn) {
+    if (isPinnActive && beam.pinn) {
       ann.push({
         x: beam.pinn.peak_angle_deg,
         y: -1.5,
-        xref: 'x' as const,
-        yref: 'y' as const,
+        xref: 'x',
+        yref: 'y',
+        ax: 48,
+        ay: 20,
         text: `V4 Peak: ${beam.pinn.peak_angle_deg > 0 ? `+${beam.pinn.peak_angle_deg.toFixed(2)}°` : `${beam.pinn.peak_angle_deg.toFixed(2)}°`}`,
         showarrow: true,
         arrowhead: 2,
         arrowsize: 1,
-        arrowwidth: 1.5,
-        arrowcolor: '#ea580c',
-        font: { family: "'JetBrains Mono', monospace", size: 10, color: '#9a3412' },
-        bgcolor: isDark ? '#431407' : '#ffedd5',
-        bordercolor: '#fb923c',
+        arrowwidth: 1.2,
+        arrowcolor: '#285F91',
+        font: { family: "'JetBrains Mono', monospace", size: 10, color: pt.peakAnnotationText },
+        bgcolor: pt.peakAnnotationBg,
+        bordercolor: pt.peakAnnotationBorder,
         borderwidth: 1,
         borderpad: 3,
       });
     }
 
     return ann;
-  }, [beam, targetAngle, isDark]);
+  }, [beam, targetAngle, isPinnActive, pt]);
 
   const layout = useMemo(
     () => ({
-      margin: { t: 30, r: 20, b: 45, l: 55 },
+      margin: { t: 40, r: 20, b: 92, l: 58 },
       paper_bgcolor: 'transparent',
       plot_bgcolor: 'transparent',
-      font: {
-        family: "'Inter', sans-serif",
-        size: 11,
-        color: isDark ? '#94a3b8' : '#475569',
-      },
+      font: { family: "'Inter', sans-serif", size: 11, color: pt.fontColor },
       legend: {
         orientation: 'h' as const,
         x: 0,
-        y: 1.14,
-        bgcolor: isDark ? 'rgba(15, 23, 42, 0.85)' : 'rgba(255, 255, 255, 0.92)',
-        bordercolor: isDark ? '#334155' : '#e2e8f0',
+        y: -0.24,
+        yanchor: 'top' as const,
+        bgcolor: pt.legendBg,
+        bordercolor: pt.legendBorder,
         borderwidth: 1,
         font: { size: 10.5 },
       },
       xaxis: {
         title: { text: 'Far-Field Spatial Radiation Angle θ (degrees)', font: { size: 11 } },
         range: [-90, 90],
-        gridcolor: isDark ? '#1e293b' : '#e2e8f0',
-        zerolinecolor: isDark ? '#334155' : '#cbd5e1',
-        tickfont: { size: 10 },
+        gridcolor: pt.gridColor,
+        zerolinecolor: pt.zeroLineColor,
+        tickfont: { size: 10, family: "'JetBrains Mono', monospace" },
       },
       yaxis: {
         title: { text: 'Normalized Radiation Power P(θ) (dB)', font: { size: 11 } },
-        range: [-50, 4],
-        gridcolor: isDark ? '#1e293b' : '#e2e8f0',
-        zerolinecolor: isDark ? '#334155' : '#cbd5e1',
-        tickfont: { size: 10 },
+        range: [-50, 8],
+        gridcolor: pt.gridColor,
+        zerolinecolor: pt.zeroLineColor,
+        tickfont: { size: 10, family: "'JetBrains Mono', monospace" },
       },
       shapes,
       annotations,
       hovermode: 'x unified' as const,
     }),
-    [shapes, annotations, isDark]
+    [shapes, annotations, pt],
   );
 
-  const pinnPeak = beam?.pinn?.peak_angle_deg ?? metrics?.beam_peak_angle_deg;
-  const pinnError = beam?.pinn?.pointing_error_deg ?? metrics?.pointing_error_deg;
-  const pinnCorr = beam?.pinn?.beam_correlation ?? metrics?.beam_correlation;
-  const pinnHpbw = beam?.pinn?.beamwidth_3db_deg ?? metrics?.beamwidth_3db_deg;
-  const pinnPsll = beam?.pinn?.psll_db ?? metrics?.psll_db;
+  // Strict separation: PINN metrics come ONLY from beam.pinn when PINN is active (never fallback silently to analytical)
+  const pinnPeak = isPinnActive && beam?.pinn ? beam.pinn.peak_angle_deg : null;
+  const pinnError = isPinnActive && beam?.pinn ? beam.pinn.pointing_error_deg : null;
+  const pinnCorr = isPinnActive && beam?.pinn ? beam.pinn.beam_correlation : null;
+  const pinnHpbw = isPinnActive && beam?.pinn ? beam.pinn.beamwidth_3db_deg : null;
+  const pinnPsll = isPinnActive && beam?.pinn ? beam.pinn.psll_db : null;
 
-  const anaPeak = beam?.analytical?.peak_angle_deg;
-  const anaError = beam?.analytical?.pointing_error_deg;
-  const anaCorr = beam?.analytical?.beam_correlation;
-  const anaHpbw = beam?.analytical?.beamwidth_3db_deg;
-  const anaPsll = beam?.analytical?.psll_db;
+  const anaPeak = beam?.analytical?.peak_angle_deg ?? null;
+  const anaError = beam?.analytical?.pointing_error_deg ?? null;
+  const anaCorr = beam?.analytical?.beam_correlation ?? null;
+  const anaHpbw = beam?.analytical?.beamwidth_3db_deg ?? null;
+  const anaPsll = beam?.analytical?.psll_db ?? null;
 
-  const uncalPeak = beam?.uncalibrated?.peak_angle_deg;
-  const uncalError = beam?.uncalibrated?.pointing_error_deg;
-  const uncalCorr = beam?.uncalibrated?.beam_correlation;
-  const uncalHpbw = beam?.uncalibrated?.beamwidth_3db_deg;
-  const uncalPsll = beam?.uncalibrated?.psll_db;
+  const uncalPeak = beam?.uncalibrated?.peak_angle_deg ?? null;
+  const uncalError = beam?.uncalibrated?.pointing_error_deg ?? null;
+  const uncalCorr = beam?.uncalibrated?.beam_correlation ?? null;
+  const uncalHpbw = beam?.uncalibrated?.beamwidth_3db_deg ?? null;
+  const uncalPsll = beam?.uncalibrated?.psll_db ?? null;
+
+  const activeRestoredPeak = isPinnActive ? pinnPeak : anaPeak;
+  const activeRestoredError = isPinnActive ? pinnError : anaError;
+  const activeRestoredCorr = isPinnActive ? pinnCorr : anaCorr;
+  const activeRestoredHpbw = isPinnActive ? pinnHpbw : anaHpbw;
+  const activeRestoredPsll = isPinnActive ? pinnPsll : anaPsll;
+  const activeRestoredLabel = isPinnActive ? 'PINN-Cal V4' : 'Analytical Fallback';
+
+  const fmtDeg = (v: number | null | undefined, decimals = 2) =>
+    v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? `+${v.toFixed(decimals)}` : v.toFixed(decimals)}°`;
 
   return (
-    <div className="beam-lab-page">
-      {/* 3. PAGE HEADER */}
-      <header className="beam-header-section">
-        <div className="beam-title-row">
-          <div className="beam-title-group">
-            <h1 className="beam-page-title">BEAM RESTORATION LAB</h1>
-            <p className="beam-page-subtitle">
-              Evaluate how PINN-Cal V4 restores the commanded far-field radiation pattern under hardware impairment and mutual coupling.
-            </p>
-          </div>
-          <div className="beam-identity-strip">
-            <span className="strip-item">64 ELEMENTS</span>
-            <span className="strip-dot">·</span>
-            <span className="strip-item">28 GHz</span>
-            <span className="strip-dot">·</span>
-            <span className="strip-item">0.5 λ ULA</span>
-            <span className="strip-dot">·</span>
-            <span className="strip-item highlight-blue">
-              TARGET: {targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}
-            </span>
-            <span className="strip-dot">·</span>
-            <span className="strip-item highlight-orange">PINN-CAL V4</span>
+    <div className="ds-results-page beam-lab-page">
+      <EngineeringSectionHeader
+        eyebrow="SPATIAL RADIATION BENCH"
+        title="Beam Restoration Lab"
+        description={`Evaluate far-field array synthesis for ${config.num_elements} elements @ ${(config.frequency_hz / 1e9).toFixed(0)} GHz (${config.element_spacing_lambda.toFixed(2)}λ spacing).`}
+        actions={
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <EngineeringStatusBadge
+              tone={!hasResult ? 'neutral' : isPinnActive ? 'info' : 'warning'}
+              label={!hasResult ? 'Ready' : isPinnActive ? 'PINN-Cal V4 Active' : 'Analytical Fallback'}
+            />
             {superMode && hasResult && (
-              <>
-                <span className="strip-dot">·</span>
-                <span className="strip-item highlight-orange" style={{ fontWeight: 800 }}>★ BEAM RESTORED · SUPER</span>
-              </>
+              <EngineeringStatusBadge tone="success" label="Beam Restored" />
             )}
           </div>
-        </div>
-      </header>
+        }
+      />
 
-      {/* 4. COMMAND STEERING CONTROL BAR */}
-      <section className="card beam-card beam-steering-bar">
-        <div className="steering-control-meta">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <span className="header-icon blue-icon">🎯</span>
-            <div>
-              <span className="steering-label">TARGET STEERING ANGLE (θ₀)</span>
-              <div className="steering-sub">Commanded main beam radiation heading relative to broadside.</div>
-            </div>
-          </div>
-          <div className="steering-readout-wrap">
-            <span className="steering-current-val">
-              {targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}
-            </span>
-          </div>
-        </div>
-
-        <div className="steering-slider-row">
-          <input
-            id="beam-target-angle"
-            aria-label="Target Steering Angle"
-            type="range"
-            className="beam-steering-slider"
+      {/* Steering Control Toolbar */}
+      <EngineeringPanel
+        title="Target Steering Command (θ₀)"
+        subtitle="Adjust boresight steering heading and re-synthesize far-field pattern"
+        actions={<ConceptTrigger conceptKey="beamforming" label="Spatial Beamforming" />}
+      >
+        <EngineeringToolbar ariaLabel="Beam steering controls">
+          <EngineeringInput
+            id="beam-target-angle-num"
+            label="Steering Angle"
+            type="number"
+            unit="deg"
             min={-85}
             max={85}
             step={1}
             value={targetAngle}
-            onChange={(e) => setConfig({ target_angle_deg: Number(e.target.value) })}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              if (Number.isFinite(v) && v >= -85 && v <= 85) {
+                setConfig({ target_angle_deg: v });
+              }
+            }}
+            containerClassName="ds-field--inline"
+            style={{ width: 90 }}
           />
-          <div className="slider-ticks">
-            <span>-85° (Extreme Left)</span>
-            <span>0° (Broadside)</span>
-            <span>+85° (Extreme Right)</span>
+          <div style={{ flex: '1 1 220px', minWidth: 180 }}>
+            <label htmlFor="beam-target-angle" className="ds-field-label">
+              Sector Scan ({fmtDeg(targetAngle, 1)})
+            </label>
+            <input
+              id="beam-target-angle"
+              aria-label="Target Steering Angle"
+              type="range"
+              className="beam-steering-slider"
+              min={-85}
+              max={85}
+              step={1}
+              value={targetAngle}
+              onChange={(e) => setConfig({ target_angle_deg: Number(e.target.value) })}
+            />
           </div>
-        </div>
-
-        <div className="steering-action-row">
-          <button
-            type="button"
-            className={`btn-beam-resynthesize ${isComputing ? 'computing' : ''}`}
+          <ToolbarDivider />
+          <EngineeringButton
+            variant="primary"
             onClick={runSimulation}
             disabled={isComputing}
             aria-busy={isComputing}
           >
-            <span className="action-icon">{isComputing ? '⏳' : '⚡'}</span>
-            <span>{isComputing ? 'COMPUTING FAR-FIELD APERTURE...' : 'RE-SYNTHESIZE BEAM PATTERN'}</span>
-          </button>
-          <ConceptTrigger conceptKey="beamforming" label="Spatial Beamforming Guide" />
-        </div>
-      </section>
+            {isComputing ? 'Computing Aperture…' : 'Re-Synthesize Beam Pattern'}
+          </EngineeringButton>
+        </EngineeringToolbar>
+      </EngineeringPanel>
 
-      {/* 22 & 23. EMPTY / ERROR STATES */}
-      {hasError ? (
-        <div className="card beam-card beam-alert-banner error" role="alert">
-          <span className="alert-icon">⚠️</span>
-          <div>
-            <h3 className="alert-title">BEAM DATA UNAVAILABLE</h3>
-            <p className="alert-desc">{simulateError || 'Simulation encountered an unexpected error.'}</p>
-          </div>
-          <button type="button" className="btn-alert-retry" onClick={runSimulation}>
-            Retry Simulation
-          </button>
-        </div>
+      {/* Status Banners */}
+      {isComputing ? (
+        <EngineeringLoading label="Computing Far-Field Radiation Pattern…" />
+      ) : hasError ? (
+        <EngineeringNotice
+          tone="error"
+          title="Beam Data Unavailable"
+          body={simulateError || 'Simulation encountered an unexpected error.'}
+          action={
+            <EngineeringButton compact onClick={runSimulation}>
+              Retry Simulation
+            </EngineeringButton>
+          }
+        />
       ) : !hasResult ? (
-        <div className="card beam-card beam-alert-banner empty" role="status">
-          <span className="alert-icon">📡</span>
-          <div>
-            <h3 className="alert-title">READY FOR BEAM ANALYSIS</h3>
-            <p className="alert-desc">
-              Run the calibration bench above to generate and inspect the current synthesized far-field radiation pattern.
-            </p>
-          </div>
-          <button type="button" className="btn-alert-action" onClick={runSimulation}>
-            Run Calibration Bench
-          </button>
-        </div>
+        <EngineeringNotice
+          tone="info"
+          title="Ready for Beam Analysis"
+          body="Run the calibration bench to generate and inspect the synthesized far-field radiation pattern."
+          action={
+            <EngineeringButton compact variant="primary" onClick={runSimulation}>
+              Run Calibration Bench
+            </EngineeringButton>
+          }
+        />
+      ) : !isPinnActive ? (
+        <EngineeringNotice
+          tone="warning"
+          title="PINN-Cal V4 Unavailable for This Configuration"
+          body={simulationResult.pinn_compatibility_message || 'Showing Analytical Baseline and Uncalibrated patterns.'}
+        />
       ) : null}
 
-      {/* 5, 6, 7, 8: PRIMARY BEAM CHART WORKSTATION */}
-      <div className="beam-workstation-grid">
-        {/* Left Column: Primary Radiation Pattern Plot */}
-        <section className="card beam-card beam-chart-card">
-          <div className="card-header beam-card-header">
-            <div>
-              <h2 className="beam-section-title">FAR-FIELD RADIATION PATTERN P(θ)</h2>
-              <span className="header-meta">
-                Normalized spatial power distribution across 181 angular points (−90° to +90°)
-              </span>
+      {/* Main Plot + Side Alignment Column */}
+      <div className="ds-results-grid-2-wide">
+        <EngineeringPanel
+          title="Far-Field Radiation Pattern P(θ)"
+          subtitle="181 angular points (−90° to +90°)"
+          actions={
+            <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+              <EngineeringStatusBadge tone="success" label="Ideal" />
+              <EngineeringStatusBadge tone="error" label="Impaired" />
+              <EngineeringStatusBadge tone="warning" label="Analytical" />
+              {isPinnActive && <EngineeringStatusBadge tone="info" label="PINN-Cal V4" />}
             </div>
-            <div className="chart-header-badges">
-              <span className="badge-tag green-tag">Ideal Target</span>
-              <span className="badge-tag red-tag">Impaired</span>
-              <span className="badge-tag cyan-tag">Analytical</span>
-              <span className="badge-tag orange-tag">PINN-Cal V4</span>
+          }
+        >
+          {!beam ? (
+            <EngineeringEmptyState
+              title="Awaiting spatial simulation data"
+              description="Execute simulation to plot far-field patterns."
+            />
+          ) : (
+            <div style={{ width: '100%', height: 370 }}>
+              <Plot
+                data={chartData}
+                layout={layout}
+                useResizeHandler
+                style={{ width: '100%', height: '100%' }}
+                config={{ displayModeBar: true, responsive: true }}
+              />
             </div>
-          </div>
+          )}
+        </EngineeringPanel>
 
-          <div className="card-body beam-chart-body">
-            {!beam ? (
-              <div className="awaiting-panel-large">
-                <span>Awaiting spatial simulation data...</span>
-              </div>
-            ) : (
-              <div className="beam-plot-container">
-                <Plot
-                  data={chartData}
-                  layout={layout}
-                  useResizeHandler
-                  style={{ width: '100%', height: '100%' }}
-                  config={{ displayModeBar: true, responsive: true }}
-                />
-              </div>
-            )}
-          </div>
-        </section>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, minWidth: 0 }}>
+          <EngineeringPanel
+            title="Main Lobe Pointing Alignment"
+            subtitle={hasResult ? activeRestoredLabel : 'Awaiting run'}
+          >
+            <PropertyRow label="Commanded Target (θ₀)" value={fmtDeg(targetAngle, 1)} />
+            <PropertyRow label="Uncalibrated Peak" value={fmtDeg(uncalPeak)} />
+            <PropertyRow
+              label="Uncalibrated Pointing Error"
+              value={uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'}
+            />
+            <PropertyRow
+              label="Analytical Peak"
+              value={fmtDeg(anaPeak)}
+            />
+            <PropertyRow
+              label="PINN-Cal V4 Peak"
+              value={isPinnActive ? fmtDeg(pinnPeak) : 'Unavailable'}
+            />
+            <PropertyRow
+              label={`Restored Error (${activeRestoredLabel})`}
+              value={activeRestoredError != null ? `${Math.abs(activeRestoredError).toFixed(2)}°` : '—'}
+            />
+          </EngineeringPanel>
 
-        {/* Right Column: Pointing Alignment & Telemetry Inspection */}
-        <section className="beam-side-column">
-          {/* 8. BEAM PEAK & POINTING ALIGNMENT CARD */}
-          <div className="card beam-card beam-alignment-card">
-            <div className="card-header beam-card-header">
-              <h3 className="beam-card-title">MAIN LOBE POINTING ALIGNMENT</h3>
+          <EngineeringPanel title="Navigation Shortcuts" subtitle="Cross-workspace drilldown">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <EngineeringButton variant="secondary" onClick={() => setActiveView('calibration')}>
+                Inspect Element Calibration →
+              </EngineeringButton>
+              <EngineeringButton onClick={() => setActiveView('simulation')}>
+                View Live Array &amp; Inspector →
+              </EngineeringButton>
             </div>
-            <div className="card-body beam-alignment-body">
-              <div className="alignment-item">
-                <div className="alignment-label-row">
-                  <span className="align-label">COMMANDED TARGET (θ₀)</span>
-                  <span className="align-val blue">
-                    {targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}
-                  </span>
-                </div>
-                <div className="align-desc">Desired bore-sight heading direction</div>
-              </div>
-
-              <div className="alignment-item">
-                <div className="alignment-label-row">
-                  <span className="align-label">UNCALIBRATED PEAK</span>
-                  <span className="align-val red">
-                    {uncalPeak != null ? `${uncalPeak > 0 ? `+${uncalPeak.toFixed(2)}°` : `${uncalPeak.toFixed(2)}°`}` : '—'}
-                  </span>
-                </div>
-                <div className="align-desc">
-                  Impaired defection error: {uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'}
-                </div>
-              </div>
-
-              <div className="alignment-item">
-                <div className="alignment-label-row">
-                  <span className="align-label">PINN-CAL V4 PEAK</span>
-                  <span className="align-val orange">
-                    {pinnPeak != null ? `${pinnPeak > 0 ? `+${pinnPeak.toFixed(2)}°` : `${pinnPeak.toFixed(2)}°`}` : '—'}
-                  </span>
-                </div>
-                <div className="align-desc">
-                  Restored pointing error: <strong className="green-text">{pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : '—'}</strong>
-                </div>
-              </div>
-
-              <div className="alignment-summary-banner">
-                <div className="banner-mini-label">POINTING RECOVERY DELTA</div>
-                <div className="banner-delta-text">
-                  {uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'} →{' '}
-                  <span className="green-text">{pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : '—'}</span>
-                </div>
-                <div className="banner-sub-text">
-                  Beam peak restored within {pinnError != null ? Math.abs(pinnError).toFixed(2) : '—'}° of target heading.
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* 12. CALIBRATION EFFECT SUMMARY */}
-          <div className="card beam-card beam-effect-card">
-            <div className="card-header beam-card-header">
-              <h3 className="beam-card-title">WHAT CHANGED?</h3>
-            </div>
-            <div className="card-body beam-effect-body">
-              <p className="effect-para">
-                <strong>Observed hardware impairments</strong> (transceiver gain and phase variations) perturb the array excitation, deflecting the radiation lobe and causing severe sidelobe leakage.
-              </p>
-              <p className="effect-para">
-                <strong>PINN-Cal V4</strong> estimates complex compensation weights via its Tikhonov physics preconditioner and bounded neural residual network.
-              </p>
-              <p className="effect-para">
-                Applying those estimated weights produces the <strong>post-compensation aperture excitation</strong>, realigning constructive spatial interference and restoring the far-field radiation beam.
-              </p>
-            </div>
-          </div>
-
-          {/* 13 & 14. NAVIGATION ACTION SHORTCUTS */}
-          <div className="card beam-card beam-nav-card">
-            <div className="card-header beam-card-header">
-              <h3 className="beam-card-title">DEEP-DIVE INSPECTION</h3>
-            </div>
-            <div className="card-body beam-nav-body">
-              <button
-                type="button"
-                className="btn-deep-dive"
-                onClick={() => setActiveView('calibration')}
-              >
-                <span>INSPECT ELEMENT CALIBRATION</span>
-                <span className="arrow">→</span>
-              </button>
-              <button
-                type="button"
-                className="btn-deep-dive"
-                onClick={() => setActiveView('simulation')}
-              >
-                <span>VIEW 64-ELEMENT ARRAY</span>
-                <span className="arrow">→</span>
-              </button>
-            </div>
-          </div>
-        </section>
+          </EngineeringPanel>
+        </div>
       </div>
 
-      {/* 9. BEFORE → AFTER STORY (COMPARISON SECTION) */}
-      <section className="beam-full-width-section">
-        <div className="card beam-card before-after-story-card">
-          <div className="card-header beam-card-header">
-            <div>
-              <h2 className="beam-section-title">BEAM RESTORATION: BEFORE → AFTER CALIBRATION</h2>
-              <span className="header-meta">Physical progression from impaired excitation to post-compensation radiation</span>
-            </div>
-            <ConceptTrigger conceptKey="beam_correlation" label="Beam Correlation Guide" />
-          </div>
+      {/* Before -> After Progression */}
+      <EngineeringPanel
+        title="Beam Restoration: Before → After Calibration"
+        subtitle={activeRestoredLabel}
+        actions={<ConceptTrigger conceptKey="beam_correlation" label="Beam Correlation" />}
+      >
+        <div className="ds-results-grid-2">
+          <ParameterGroup title="01 · Before Calibration (Uncalibrated Hardware)" rightLabel="Impaired">
+            <PropertyRow label="Beam Peak Heading" value={fmtDeg(uncalPeak, 1)} />
+            <PropertyRow label="Pointing Error (Δθ)" value={uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'} />
+            <PropertyRow label="Beam Correlation" value={uncalCorr != null ? `${(uncalCorr * 100).toFixed(1)}%` : '—'} />
+            <PropertyRow label="Peak Sidelobe (PSLL)" value={uncalPsll != null ? `${uncalPsll.toFixed(1)} dB` : '—'} />
+          </ParameterGroup>
 
-          <div className="card-body" style={{ padding: 18 }}>
-            <div className="before-after-story-grid">
-              {/* STAGE 1: BEFORE */}
-              <div className="story-stage-col before-col">
-                <div className="stage-header">
-                  <span className="stage-number">01</span>
-                  <div className="stage-title-wrap">
-                    <span className="stage-label">BEFORE CALIBRATION</span>
-                    <span className="stage-sub">Uncalibrated / Impaired Hardware</span>
-                  </div>
-                </div>
-                <div className="stage-card-body">
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Beam Peak Heading:</span>
-                    <span className="stat-val red">{uncalPeak != null ? `${uncalPeak.toFixed(1)}°` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Pointing Error (Δθ):</span>
-                    <span className="stat-val red">{uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Beam Correlation:</span>
-                    <span className="stat-val">{uncalCorr != null ? `${(uncalCorr * 100).toFixed(1)}%` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Peak Sidelobe (PSLL):</span>
-                    <span className="stat-val">{uncalPsll != null ? `${uncalPsll.toFixed(1)} dB` : '—'}</span>
-                  </div>
-                  <div className="stage-desc-box red-tint">
-                    Hardware phase drift and PA gain skew disrupt aperture phase coherence, spilling radiation power away from commanded heading.
-                  </div>
-                </div>
-              </div>
-
-              {/* TRANSITION ARROW */}
-              <div className="story-flow-connector">
-                <div className="connector-pill">
-                  <span className="connector-model">PINN-Cal V4</span>
-                  <span className="connector-sub">ĉ = c_prior + Δc</span>
-                  <span className="connector-arrow">➔</span>
-                </div>
-              </div>
-
-              {/* STAGE 2: AFTER */}
-              <div className="story-stage-col after-col">
-                <div className="stage-header">
-                  <span className="stage-number">02</span>
-                  <div className="stage-title-wrap">
-                    <span className="stage-label">AFTER CALIBRATION</span>
-                    <span className="stage-sub">PINN-Cal V4 Restored Aperture</span>
-                  </div>
-                </div>
-                <div className="stage-card-body">
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Beam Peak Heading:</span>
-                    <span className="stat-val green">{pinnPeak != null ? `${pinnPeak.toFixed(1)}°` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Pointing Error (Δθ):</span>
-                    <span className="stat-val green">{pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Beam Correlation:</span>
-                    <span className="stat-val green">{pinnCorr != null ? `${(pinnCorr * 100).toFixed(1)}%` : '—'}</span>
-                  </div>
-                  <div className="stage-stat-row">
-                    <span className="stat-label">Peak Sidelobe (PSLL):</span>
-                    <span className="stat-val green">{pinnPsll != null ? `${pinnPsll.toFixed(1)} dB` : '—'}</span>
-                  </div>
-                  <div className="stage-desc-box green-tint">
-                    Complex compensation weights realign constructive wave interference, restoring main lobe bore-sight and suppressing sidelobe leakage.
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+          <ParameterGroup
+            title={`02 · After Calibration (${activeRestoredLabel})`}
+            rightLabel={isPinnActive ? 'PINN V4' : 'Analytical'}
+          >
+            <PropertyRow label="Beam Peak Heading" value={fmtDeg(activeRestoredPeak, 1)} />
+            <PropertyRow label="Pointing Error (Δθ)" value={activeRestoredError != null ? `${Math.abs(activeRestoredError).toFixed(2)}°` : '—'} />
+            <PropertyRow label="Beam Correlation" value={activeRestoredCorr != null ? `${(activeRestoredCorr * 100).toFixed(1)}%` : '—'} />
+            <PropertyRow label="Peak Sidelobe (PSLL)" value={activeRestoredPsll != null ? `${activeRestoredPsll.toFixed(1)} dB` : '—'} />
+          </ParameterGroup>
         </div>
-      </section>
+      </EngineeringPanel>
 
-      {/* 10. BEAM METRIC WALL (6 LARGE METRIC CARDS) */}
-      <section className="beam-full-width-section">
-        <div className="card beam-card beam-metrics-wall-card">
-          <div className="card-header beam-card-header">
-            <h2 className="beam-section-title">BEAM METRIC WALL</h2>
-            <span className="header-meta">Key Live Far-Field Radiation Performance Indicators</span>
-          </div>
-          <div className="card-body" style={{ padding: 18 }}>
-            <div className="beam-metric-wall-grid">
-              {/* Card 1: TARGET ANGLE */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">COMMAND</span>
-                <div className="metric-val-large blue">
-                  {targetAngle > 0 ? `+${targetAngle.toFixed(1)}°` : `${targetAngle.toFixed(1)}°`}
-                </div>
-                <div className="metric-title">TARGET ANGLE</div>
-                <div className="metric-sub">Commanded beam direction relative to broadside.</div>
-              </div>
-
-              {/* Card 2: BEAM PEAK */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">OUTPUT PEAK</span>
-                <div className="metric-val-large">
-                  {pinnPeak != null ? `${pinnPeak > 0 ? `+${pinnPeak.toFixed(2)}°` : `${pinnPeak.toFixed(2)}°`}` : '—'}
-                </div>
-                <div className="metric-title">BEAM PEAK</div>
-                <div className="metric-sub">Computed peak angular location of maximum radiation power.</div>
-              </div>
-
-              {/* Card 3: POINTING ERROR */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">ACCURACY</span>
-                <div className="metric-val-large green">
-                  {pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : '—'}
-                </div>
-                <div className="metric-title">POINTING ERROR</div>
-                <div className="metric-sub">Absolute bore-sight deviation: |θ_peak − θ_target|.</div>
-              </div>
-
-              {/* Card 4: BEAM CORRELATION */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">FIDELITY</span>
-                <div className="metric-val-large green">
-                  {pinnCorr != null ? `${(pinnCorr * 100).toFixed(1)}%` : '—'}
-                </div>
-                <div className="metric-title">BEAM CORRELATION</div>
-                <div className="metric-sub">Inner product similarity vs ideal synthesized beam.</div>
-              </div>
-
-              {/* Card 5: 3 dB BEAMWIDTH */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">APERTURE HPBW</span>
-                <div className="metric-val-large">
-                  {pinnHpbw != null ? `${pinnHpbw.toFixed(2)}°` : '—'}
-                </div>
-                <div className="metric-title">3 dB BEAMWIDTH</div>
-                <div className="metric-sub">Half-power main lobe beamwidth across 64 elements.</div>
-              </div>
-
-              {/* Card 6: PSLL */}
-              <div className="beam-metric-card">
-                <span className="metric-tag">SUPPRESSION</span>
-                <div className="metric-val-large">
-                  {pinnPsll != null ? `${pinnPsll.toFixed(1)} dB` : '—'}
-                </div>
-                <div className="metric-title">PEAK SIDELOBE (PSLL)</div>
-                <div className="metric-sub">Peak sidelobe level relative to main lobe peak.</div>
-              </div>
-            </div>
-          </div>
+      {/* 6-Card Beam Metric Wall */}
+      <EngineeringPanel title="Beam Metric Wall" subtitle={`Active Output: ${activeRestoredLabel}`}>
+        <div className="ds-results-grid-6">
+          <EngineeringMetric label="Target Angle" value={fmtDeg(targetAngle, 1)} caption="Commanded θ₀" />
+          <EngineeringMetric
+            label={`Beam Peak (${activeRestoredLabel})`}
+            value={fmtDeg(activeRestoredPeak, 2)}
+            caption="Max radiation direction"
+          />
+          <EngineeringMetric
+            label="Pointing Error"
+            value={activeRestoredError != null ? Math.abs(activeRestoredError).toFixed(2) : '—'}
+            unit={activeRestoredError != null ? '°' : undefined}
+            tone="success"
+            caption="|θ_peak − θ_target|"
+          />
+          <EngineeringMetric
+            label="Beam Correlation"
+            value={activeRestoredCorr != null ? `${(activeRestoredCorr * 100).toFixed(1)}%` : '—'}
+            tone="success"
+            caption="Similarity vs ideal"
+          />
+          <EngineeringMetric
+            label="3 dB Beamwidth"
+            value={activeRestoredHpbw != null ? activeRestoredHpbw.toFixed(2) : '—'}
+            unit={activeRestoredHpbw != null ? '°' : undefined}
+            caption="Main lobe HPBW"
+          />
+          <EngineeringMetric
+            label="Peak Sidelobe (PSLL)"
+            value={activeRestoredPsll != null ? activeRestoredPsll.toFixed(1) : '—'}
+            unit={activeRestoredPsll != null ? 'dB' : undefined}
+            caption="Sidelobe suppression"
+          />
         </div>
-      </section>
+      </EngineeringPanel>
 
-      {/* 11. METHOD COMPARISON: ANALYTICAL BASELINE vs PINN-CAL V4 */}
-      <section className="beam-full-width-section">
-        <div className="card beam-card beam-comparison-card">
-          <div className="card-header beam-card-header">
-            <div>
-              <h2 className="beam-section-title">METHOD COMPARISON</h2>
-              <span className="header-meta">Far-field radiation metrics evaluated under identical RF conditions</span>
-            </div>
-            <ConceptTrigger conceptKey="analytical_baseline" label="Physics Baseline Guide" />
-          </div>
-          <div className="card-body" style={{ padding: 0 }}>
-            <div className="comparison-description-bar">
-              Neutral engineering comparison between the linear Tikhonov analytical baseline and the PINN-Cal V4 residual architecture.
-            </div>
-            <div className="table-responsive">
-              <table className="beam-comparison-table">
-                <thead>
-                  <tr>
-                    <th>Radiation Metric</th>
-                    <th>Uncalibrated Impaired</th>
-                    <th>Analytical Baseline</th>
-                    <th>PINN-Cal V4</th>
-                    <th>Engineering Description</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr>
-                    <td className="param-cell">
-                      <strong>Beam Peak Angle</strong>
-                    </td>
-                    <td className="uncal-val">{uncalPeak != null ? `${uncalPeak.toFixed(2)}°` : '—'}</td>
-                    <td className="ana-val">{anaPeak != null ? `${anaPeak.toFixed(2)}°` : '—'}</td>
-                    <td className="pinn-val">{pinnPeak != null ? `${pinnPeak.toFixed(2)}°` : '—'}</td>
-                    <td className="desc-cell">Computed maximum radiation direction</td>
-                  </tr>
-                  <tr>
-                    <td className="param-cell">
-                      <strong>Pointing Error (Δθ)</strong>
-                    </td>
-                    <td className="uncal-val">{uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'}</td>
-                    <td className="ana-val">{anaError != null ? `${Math.abs(anaError).toFixed(2)}°` : '—'}</td>
-                    <td className="pinn-val">{pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : '—'}</td>
-                    <td className="desc-cell">Angular shift from commanded target heading</td>
-                  </tr>
-                  <tr>
-                    <td className="param-cell">
-                      <strong>Beam Correlation</strong>
-                    </td>
-                    <td className="uncal-val">{uncalCorr != null ? `${(uncalCorr * 100).toFixed(1)}%` : '—'}</td>
-                    <td className="ana-val">{anaCorr != null ? `${(anaCorr * 100).toFixed(1)}%` : '—'}</td>
-                    <td className="pinn-val">{pinnCorr != null ? `${(pinnCorr * 100).toFixed(1)}%` : '—'}</td>
-                    <td className="desc-cell">Pattern overlap fidelity vs ideal synthesized beam</td>
-                  </tr>
-                  <tr>
-                    <td className="param-cell">
-                      <strong>3 dB Beamwidth (HPBW)</strong>
-                    </td>
-                    <td className="uncal-val">{uncalHpbw != null ? `${uncalHpbw.toFixed(2)}°` : '—'}</td>
-                    <td className="ana-val">{anaHpbw != null ? `${anaHpbw.toFixed(2)}°` : '—'}</td>
-                    <td className="pinn-val">{pinnHpbw != null ? `${pinnHpbw.toFixed(2)}°` : '—'}</td>
-                    <td className="desc-cell">Main lobe angular width at -3 dB half-power point</td>
-                  </tr>
-                  <tr>
-                    <td className="param-cell">
-                      <strong>Peak Sidelobe Level (PSLL)</strong>
-                    </td>
-                    <td className="uncal-val">{uncalPsll != null ? `${uncalPsll.toFixed(1)} dB` : '—'}</td>
-                    <td className="ana-val">{anaPsll != null ? `${anaPsll.toFixed(1)} dB` : '—'}</td>
-                    <td className="pinn-val">{pinnPsll != null ? `${pinnPsll.toFixed(1)} dB` : '—'}</td>
-                    <td className="desc-cell">Energy suppression ratio of first adjacent sidelobes</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
+      {/* Method Comparison Table */}
+      <EngineeringPanel
+        title="Far-Field Method Comparison"
+        subtitle="Uncalibrated vs Analytical Baseline vs PINN-Cal V4"
+        actions={<ConceptTrigger conceptKey="analytical_baseline" label="Physics Baseline" />}
+      >
+        <div className="ds-table-wrap">
+          <table className="ds-table">
+            <thead>
+              <tr>
+                <th>Radiation Metric</th>
+                <th className="ds-trace-label-uncal">Uncalibrated</th>
+                <th className="ds-trace-label-ana">Analytical Baseline</th>
+                <th className="ds-trace-label-pinn">PINN-Cal V4</th>
+                <th>Engineering Description</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Beam Peak Angle</strong></td>
+                <td className="ds-table-num">{uncalPeak != null ? `${uncalPeak.toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{anaPeak != null ? `${anaPeak.toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{isPinnActive && pinnPeak != null ? `${pinnPeak.toFixed(2)}°` : 'Unavailable'}</td>
+                <td>Computed maximum radiation direction</td>
+              </tr>
+              <tr>
+                <td><strong>Pointing Error (Δθ)</strong></td>
+                <td className="ds-table-num">{uncalError != null ? `${Math.abs(uncalError).toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{anaError != null ? `${Math.abs(anaError).toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{isPinnActive && pinnError != null ? `${Math.abs(pinnError).toFixed(2)}°` : 'Unavailable'}</td>
+                <td>Angular shift from target heading</td>
+              </tr>
+              <tr>
+                <td><strong>Beam Correlation</strong></td>
+                <td className="ds-table-num">{uncalCorr != null ? `${(uncalCorr * 100).toFixed(1)}%` : '—'}</td>
+                <td className="ds-table-num">{anaCorr != null ? `${(anaCorr * 100).toFixed(1)}%` : '—'}</td>
+                <td className="ds-table-num">{isPinnActive && pinnCorr != null ? `${(pinnCorr * 100).toFixed(1)}%` : 'Unavailable'}</td>
+                <td>Pattern similarity vs ideal synthesized beam</td>
+              </tr>
+              <tr>
+                <td><strong>3 dB Beamwidth (HPBW)</strong></td>
+                <td className="ds-table-num">{uncalHpbw != null ? `${uncalHpbw.toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{anaHpbw != null ? `${anaHpbw.toFixed(2)}°` : '—'}</td>
+                <td className="ds-table-num">{isPinnActive && pinnHpbw != null ? `${pinnHpbw.toFixed(2)}°` : 'Unavailable'}</td>
+                <td>Main lobe angular width at −3 dB point</td>
+              </tr>
+              <tr>
+                <td><strong>Peak Sidelobe Level (PSLL)</strong></td>
+                <td className="ds-table-num">{uncalPsll != null ? `${uncalPsll.toFixed(1)} dB` : '—'}</td>
+                <td className="ds-table-num">{anaPsll != null ? `${anaPsll.toFixed(1)} dB` : '—'}</td>
+                <td className="ds-table-num">{isPinnActive && pinnPsll != null ? `${pinnPsll.toFixed(1)} dB` : 'Unavailable'}</td>
+                <td>First adjacent sidelobe suppression ratio</td>
+              </tr>
+            </tbody>
+          </table>
         </div>
-      </section>
+      </EngineeringPanel>
     </div>
   );
 };

@@ -1,10 +1,21 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { CONCEPTS } from '../../data/concepts';
 import { useAppStore } from '../../store/appStore';
 
 export const ConceptModal: React.FC = () => {
   const { activeConcept, setActiveConcept } = useAppStore();
   const [disclosureLevel, setDisclosureLevel] = useState<'simple' | 'technical' | 'formula'>('simple');
+
+  useEffect(() => {
+    if (!activeConcept) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setActiveConcept(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeConcept, setActiveConcept]);
 
   if (!activeConcept) return null;
   const concept = CONCEPTS[activeConcept];
@@ -24,23 +35,26 @@ export const ConceptModal: React.FC = () => {
         style={{
           maxWidth: 580,
           width: '90%',
-          boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)',
+          background: 'var(--ds-bg-panel)',
+          color: 'var(--ds-text-main)',
+          border: '1px solid var(--ds-border)',
+          boxShadow: 'var(--ds-shadow-overlay)',
         }}
       >
-        <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div className="card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid var(--ds-border)' }}>
           <div>
             <span
               style={{
                 fontSize: '0.625rem',
                 textTransform: 'uppercase',
                 letterSpacing: '0.05em',
-                color: 'var(--color-primary)',
+                color: 'var(--ds-accent-primary)',
                 fontWeight: 600,
               }}
             >
               {concept.category}
             </span>
-            <h3 id="concept-title" style={{ fontSize: '1.05rem', margin: '2px 0 0 0', color: 'var(--color-text-primary)' }}>
+            <h3 id="concept-title" style={{ fontSize: '1.05rem', margin: '2px 0 0 0', color: 'var(--ds-text-main)' }}>
               {concept.name}
             </h3>
           </div>
@@ -59,10 +73,11 @@ export const ConceptModal: React.FC = () => {
           <div
             style={{
               padding: '8px 12px',
-              background: '#f1f5f9',
-              borderRadius: 6,
+              background: 'var(--ds-bg-panel-subtle)',
+              border: '1px solid var(--ds-border-subtle)',
+              borderRadius: 4,
               fontSize: '0.8125rem',
-              color: 'var(--color-text-secondary)',
+              color: 'var(--ds-text-secondary)',
               fontWeight: 500,
             }}
           >
@@ -70,7 +85,7 @@ export const ConceptModal: React.FC = () => {
           </div>
 
           {/* Progressive disclosure selector */}
-          <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--color-border)', paddingBottom: 8 }}>
+          <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--ds-border)', paddingBottom: 8 }}>
             <button
               className={`mode-tab ${disclosureLevel === 'simple' ? 'active' : ''}`}
               onClick={() => setDisclosureLevel('simple')}
@@ -98,14 +113,14 @@ export const ConceptModal: React.FC = () => {
 
           {/* Level 1: Simple */}
           {disclosureLevel === 'simple' && (
-            <div style={{ fontSize: '0.8125rem', lineHeight: 1.6, color: 'var(--color-text-primary)' }}>
+            <div style={{ fontSize: '0.8125rem', lineHeight: 1.6, color: 'var(--ds-text-main)' }}>
               <p style={{ margin: 0 }}>{concept.simpleExplanation}</p>
             </div>
           )}
 
           {/* Level 2: Technical */}
           {disclosureLevel === 'technical' && (
-            <div style={{ fontSize: '0.8125rem', lineHeight: 1.6, color: 'var(--color-text-primary)' }}>
+            <div style={{ fontSize: '0.8125rem', lineHeight: 1.6, color: 'var(--ds-text-main)' }}>
               <p style={{ margin: 0 }}>{concept.technicalExplanation}</p>
             </div>
           )}
@@ -116,18 +131,18 @@ export const ConceptModal: React.FC = () => {
               <div
                 style={{
                   padding: '12px 14px',
-                  background: '#f8fafc',
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 6,
-                  fontFamily: 'var(--font-mono)',
+                  background: 'var(--ds-bg-panel-subtle)',
+                  border: '1px solid var(--ds-border)',
+                  borderRadius: 4,
+                  fontFamily: 'var(--ds-font-mono)',
                   fontSize: '0.8125rem',
-                  color: '#0f172a',
+                  color: 'var(--ds-text-main)',
                   overflowX: 'auto',
                 }}
               >
                 {concept.formula}
               </div>
-              <p style={{ fontSize: '0.75rem', color: 'var(--color-text-tertiary)', margin: 0 }}>
+              <p style={{ fontSize: '0.75rem', color: 'var(--ds-text-muted)', margin: 0 }}>
                 Formal definition implemented in the frozen scientific core.
               </p>
             </div>
@@ -137,11 +152,11 @@ export const ConceptModal: React.FC = () => {
           <div
             style={{
               padding: '10px 12px',
-              background: '#fefce8',
-              border: '1px solid #fef08a',
-              borderRadius: 6,
+              background: 'var(--ds-status-warning-bg)',
+              border: '1px solid var(--ds-status-warning-border)',
+              borderRadius: 4,
               fontSize: '0.75rem',
-              color: '#854d0e',
+              color: 'var(--ds-status-warning-text)',
               lineHeight: 1.5,
             }}
           >
@@ -158,11 +173,12 @@ export const ConceptTrigger: React.FC<{ conceptKey: string; label?: string }> = 
   label = '?',
 }) => {
   const { setActiveConcept } = useAppStore();
+  const isIconOnly = label.trim() === '?';
 
   return (
     <button
       type="button"
-      className="concept-trigger-btn"
+      className={`ds-concept-trigger ${isIconOnly ? 'ds-concept-trigger--icon' : ''}`.trim()}
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -170,26 +186,15 @@ export const ConceptTrigger: React.FC<{ conceptKey: string; label?: string }> = 
       }}
       title={`Explain ${conceptKey.replace('_', ' ')}`}
       aria-label={`Learn about ${conceptKey.replace('_', ' ')}`}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        width: 16,
-        height: 16,
-        borderRadius: '50%',
-        background: '#e0f2fe',
-        color: '#0369a1',
-        border: '1px solid #bae6fd',
-        fontSize: '0.625rem',
-        fontWeight: 700,
-        cursor: 'pointer',
-        marginLeft: 4,
-        padding: 0,
-        lineHeight: 1,
-        verticalAlign: 'middle',
-      }}
     >
-      {label}
+      {isIconOnly ? (
+        '?'
+      ) : (
+        <>
+          <span className="ds-concept-trigger-mark" aria-hidden="true">?</span>
+          <span>{label}</span>
+        </>
+      )}
     </button>
   );
 };

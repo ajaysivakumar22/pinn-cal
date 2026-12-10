@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { Sidebar } from './Sidebar';
 import { TopStatusBar } from './TopStatusBar';
+import { BottomStatusBar } from './BottomStatusBar';
 import { ConceptModal } from '../common/ConceptExplainer';
 import { HowItWorksModal } from '../common/HowItWorksModal';
+import { EngineeringNotice } from '../ui';
 import { useAppStore } from '../../store/appStore';
 
 export interface AppShellProps {
@@ -18,26 +20,25 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
     simulateState,
     simulateError,
     theme,
-    superMode,
   } = useAppStore();
 
   const [isMobileNavOpen, setIsMobileNavOpen] = useState(false);
 
-  // Poll system and model status every 15s
+  // Preserve exact 15s system/model polling cadence
   useEffect(() => {
     loadSystemStatus();
     const interval = setInterval(loadSystemStatus, 15_000);
     return () => clearInterval(interval);
   }, [loadSystemStatus]);
 
-  // Ensure document data-theme matches store
+  // Synchronize document data-theme attribute
   useEffect(() => {
     if (typeof document !== 'undefined') {
       document.documentElement.setAttribute('data-theme', theme);
     }
   }, [theme]);
 
-  // Handle Escape key to close mobile drawer
+  // Close mobile navigation drawer on Escape
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape' && isMobileNavOpen) {
@@ -49,7 +50,7 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
   }, [isMobileNavOpen]);
 
   return (
-    <div className={`app-layout-shell ${superMode ? 'super-mode-active' : ''}`}>
+    <div className="ds-shell-root">
       {/* Mobile Drawer Backdrop */}
       {isMobileNavOpen && (
         <div
@@ -59,32 +60,36 @@ export const AppShell: React.FC<AppShellProps> = ({ children }) => {
         />
       )}
 
-      {/* 1. Left Navigation Rail */}
-      <Sidebar
-        isOpenOnMobile={isMobileNavOpen}
-        onCloseMobile={() => setIsMobileNavOpen(false)}
-      />
+      {/* A. 44px Top Application Header */}
+      <TopStatusBar onOpenMobileNav={() => setIsMobileNavOpen(true)} />
 
-      {/* 2. Main Viewport Stage */}
-      <div className="app-main-viewport">
-        {/* Top Header */}
-        <TopStatusBar onOpenMobileNav={() => setIsMobileNavOpen(true)} />
+      {/* B + C. Middle Workbench Area: 224px Left Project Tree + Fluid Central Workspace */}
+      <div className="ds-shell-body">
+        <Sidebar
+          isOpenOnMobile={isMobileNavOpen}
+          onCloseMobile={() => setIsMobileNavOpen(false)}
+        />
 
-        {/* Global Simulation Error Alert (when outside Dashboard) */}
-        {activeView !== 'simulation' && activeView !== 'dashboard' && simulateState === 'error' && simulateError && (
-          <div className="simulation-error-banner" role="alert">
-            <span className="error-banner-icon" aria-hidden="true">⚠️</span>
-            <div className="error-banner-text">
-              <strong>Simulation Computation Error:</strong> {simulateError}
-            </div>
+        <main className="ds-shell-main" role="main">
+          <div className="ds-shell-workspace app-page-content">
+            {activeView !== 'simulation' &&
+              activeView !== 'dashboard' &&
+              simulateState === 'error' &&
+              simulateError && (
+                <EngineeringNotice
+                  tone="error"
+                  title="Simulation Computation Error"
+                  body={simulateError}
+                />
+              )}
+
+            {children}
           </div>
-        )}
-
-        {/* Main Content Viewport */}
-        <main className="app-page-content" role="main">
-          {children}
         </main>
       </div>
+
+      {/* E. 26px Bottom Status Bar */}
+      <BottomStatusBar />
 
       {/* Global Modals */}
       <ConceptModal />

@@ -1,10 +1,23 @@
 import React from 'react';
 import '@testing-library/jest-dom';
 
-// Mock Plotly which needs browser canvas/SVG APIs not fully present in jsdom
+// Mock Plotly (full & factory modular builds) which need browser canvas/SVG APIs not fully present in jsdom
 vi.mock('react-plotly.js', () => ({
   default: () => React.createElement('div', { 'data-testid': 'plotly-mock' }, 'Plotly Chart Mock'),
 }));
+
+vi.mock('react-plotly.js/factory', () => ({
+  default: () => () =>
+    React.createElement('div', { 'data-testid': 'plotly-mock' }, 'Plotly Chart Mock'),
+}));
+
+vi.mock('plotly.js/lib/core', () => ({
+  default: { register: vi.fn() },
+}));
+vi.mock('plotly.js/lib/scatter', () => ({ default: {} }));
+vi.mock('plotly.js/lib/scattergl', () => ({ default: {} }));
+vi.mock('plotly.js/lib/bar', () => ({ default: {} }));
+vi.mock('plotly.js/lib/histogram', () => ({ default: {} }));
 
 // Mock window.matchMedia
 Object.defineProperty(window, 'matchMedia', {

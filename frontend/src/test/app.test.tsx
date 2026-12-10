@@ -312,22 +312,23 @@ describe('PINN-Cal Frontend Component Tests', () => {
   });
 
   // 7. Left Side Rail Navigation tests
-  it('renders Left Side Rail navigation with all 7 numbered modules', () => {
+  it('renders Left Side Rail project tree with all workspace sections', () => {
     render(<SideNavigation />);
     expect(screen.getByText('01')).toBeInTheDocument();
-    expect(screen.getByText('OVERVIEW')).toBeInTheDocument();
+    expect(screen.getByText('Overview')).toBeInTheDocument();
     expect(screen.getByText('02')).toBeInTheDocument();
-    expect(screen.getByText('LIVE ARRAY')).toBeInTheDocument();
+    expect(screen.getByText('Live Array & Inspector')).toBeInTheDocument();
+    expect(screen.getByText('PINN V4 Diagnostics')).toBeInTheDocument();
     expect(screen.getByText('03')).toBeInTheDocument();
-    expect(screen.getByText('CALIBRATE')).toBeInTheDocument();
+    expect(screen.getByText('Calibration Console')).toBeInTheDocument();
     expect(screen.getByText('04')).toBeInTheDocument();
-    expect(screen.getByText('BEAM RESTORATION')).toBeInTheDocument();
+    expect(screen.getByText('Beam Restoration Lab')).toBeInTheDocument();
     expect(screen.getByText('05')).toBeInTheDocument();
-    expect(screen.getByText('ROBUSTNESS LAB')).toBeInTheDocument();
+    expect(screen.getByText('Robustness Lab')).toBeInTheDocument();
     expect(screen.getByText('06')).toBeInTheDocument();
-    expect(screen.getByText('RESEARCH & DATA')).toBeInTheDocument();
+    expect(screen.getByText('Research & Benchmarks')).toBeInTheDocument();
     expect(screen.getByText('07')).toBeInTheDocument();
-    expect(screen.getByText('SYSTEM')).toBeInTheDocument();
+    expect(screen.getByText('System & Diagnostics')).toBeInTheDocument();
   });
 
   // 8. PINN Neural Detector Flow tests
@@ -647,8 +648,8 @@ describe('PINN-Cal Frontend Component Tests', () => {
     expect(screen.getByRole('banner')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /Main Navigation/i })).toBeInTheDocument();
     expect(screen.getByRole('main')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /CALIBRATE THE ARRAY\./i })).toBeInTheDocument();
-    expect(screen.getByText(/How PINN-Cal V4 Works: The Two-Stage Hybrid Pipeline/i)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /PINN-Cal V4 — Physics-Informed Neural Calibration/i })).toBeInTheDocument();
+    expect(screen.getByText(/Two-Stage Hybrid Calibration Pipeline/i)).toBeInTheDocument();
   });
 
   // 17. Reusable surface components

@@ -1,20 +1,36 @@
 import React from 'react';
 import { useAppStore } from '../../store/appStore';
 import { ConceptTrigger } from '../common/ConceptExplainer';
+import {
+  EngineeringButton,
+  EngineeringMetric,
+  EngineeringPanel,
+  EngineeringStatusBadge,
+} from '../ui';
 
 export const PinnDetectorFlow: React.FC = () => {
   const { simulationResult, selectedElement, superMode, modelStatus, setActiveView } = useAppStore();
 
   const elements = simulationResult?.elements;
   const numElements = elements?.length ?? 64;
-  const selIdx = selectedElement !== null && selectedElement < numElements ? selectedElement : 16;
+  const fallbackIdx = numElements > 16 ? 16 : 0;
+  const selIdx =
+    selectedElement !== null && selectedElement >= 0 && selectedElement < numElements
+      ? selectedElement
+      : fallbackIdx;
   const activeElem = elements?.[selIdx] ?? null;
   const hasSimulation = simulationResult != null && activeElem !== null;
 
   const totalParams = modelStatus?.trainable_parameters ?? 33088;
   const delta = modelStatus?.tikhonov_delta ?? 0.15;
-  const alpha = modelStatus?.residual_alpha ?? 0.50;
-  const modulusCeiling = Math.SQRT2 * alpha;
+  const hasValidBoundAssumptions =
+    modelStatus !== null &&
+    modelStatus.bounded === true &&
+    typeof modelStatus.residual_alpha === 'number' &&
+    Number.isFinite(modelStatus.residual_alpha) &&
+    modelStatus.residual_alpha > 0;
+  const alpha = hasValidBoundAssumptions ? modelStatus.residual_alpha : null;
+  const modulusCeiling = alpha !== null ? Math.SQRT2 * alpha : null;
   const isCheckpointLoaded = modelStatus?.loaded === true;
 
   const formatSignedAngle = (deg: number): string =>
@@ -32,7 +48,7 @@ export const PinnDetectorFlow: React.FC = () => {
   const obsPhase =
     obsRe !== null && obsIm !== null ? (Math.atan2(obsIm, obsRe) * 180) / Math.PI : null;
 
-  // 4. STAGE 04: Final PINN Correction (or analytical fallback when unavailable)
+  // 4. STAGE 04: Final PINN Correction (authoritative backend output, or analytical fallback when unavailable)
   const pinnCr = activeElem?.pinn_correction_real ?? null;
   const pinnCi = activeElem?.pinn_correction_imag ?? null;
   const isPinnAvailable =
@@ -102,6 +118,26 @@ export const PinnDetectorFlow: React.FC = () => {
         (Math.atan2(pinnResIm, pinnResRe) * 180) / Math.PI)
     : null;
 
+  // Strictly backend-provided scalar magnitudes for selected-element comparison (never inferred or reconstructed)
+  const backendPriorMag =
+    isPinnAvailable &&
+    typeof activeElem?.pinn_physics_prior_magnitude === 'number' &&
+    Number.isFinite(activeElem.pinn_physics_prior_magnitude)
+      ? activeElem.pinn_physics_prior_magnitude
+      : null;
+  const backendResidualMag =
+    isPinnAvailable &&
+    typeof activeElem?.pinn_neural_residual_magnitude === 'number' &&
+    Number.isFinite(activeElem.pinn_neural_residual_magnitude)
+      ? activeElem.pinn_neural_residual_magnitude
+      : null;
+  const backendFinalMag =
+    isPinnAvailable &&
+    typeof activeElem?.pinn_correction_magnitude === 'number' &&
+    Number.isFinite(activeElem.pinn_correction_magnitude)
+      ? activeElem.pinn_correction_magnitude
+      : null;
+
   // 5. STAGE 05: Post-Compensation Array (V_post = V_hw · c_hat)
   const hwRe = hasSimulation ? activeElem.hardware_real : null;
   const hwIm = hasSimulation ? activeElem.hardware_imag : null;
@@ -159,7 +195,7 @@ export const PinnDetectorFlow: React.FC = () => {
 
   return (
     <section className="pinn-detector-section" aria-label="PINN-Cal V4 Scientific Pipeline Experience">
-      {/* 1. PIPELINE HEADER & TECHNICAL INFORMATION STRIP (Requirement 17) */}
+      {/* 1. PIPELINE HEADER & TECHNICAL INFORMATION STRIP */}
       <div className="detector-section-header">
         <div className="section-title-wrap">
           <div className="section-step-num">02 · TWO-STAGE HYBRID INVERSE ARCHITECTURE</div>
@@ -171,14 +207,13 @@ export const PinnDetectorFlow: React.FC = () => {
           </p>
         </div>
 
-        {/* Technical Strip (Requirement 17) */}
         <div className="detector-actions-row">
           <div className="pipeline-tech-strip" role="region" aria-label="Model Architecture Specifications">
             <span className="spec-tag-pill highlight-gold">
               δ = {delta.toFixed(2)} TIKHONOV
             </span>
             <span className="spec-tag-pill highlight-purple">
-              α = {alpha.toFixed(2)} BOUND
+              {alpha !== null ? `α = ${alpha.toFixed(2)} BOUND` : 'α BOUND UNAVAILABLE'}
             </span>
             <span className="spec-tag-pill">
               {totalParams.toLocaleString()} PARAMETERS
@@ -187,14 +222,14 @@ export const PinnDetectorFlow: React.FC = () => {
               128 → 128 → 64 → 128
             </span>
             <span className="spec-tag-pill inspecting-badge">
-              INSPECTING ELEMENT #{selIdx + 1} OF 64
+              INSPECTING ELEMENT #{selIdx + 1} OF {numElements}
             </span>
           </div>
           <ConceptTrigger conceptKey="pinn_architecture" label="V4 Theory" />
         </div>
       </div>
 
-      {/* Super Mode Operator Presence Cue (Outside pipeline computation) */}
+      {/* Super Mode Operator Presence Cue */}
       {superMode && (
         <div className="pipeline-operator-cue" role="status" aria-label="Franky Operator Status">
           <span className="operator-icon" aria-hidden="true">★</span>
@@ -202,11 +237,99 @@ export const PinnDetectorFlow: React.FC = () => {
         </div>
       )}
 
-      {/* 2. FIVE-STAGE HORIZONTAL PIPELINE CANVAS (Requirements 3 to 8, 15) */}
+      {/* 2. COMPACT SELECTED-ELEMENT V4 DECOMPOSITION COMPARISON (Backend-supplied scalars only) */}
+      <EngineeringPanel
+        title={`Selected Element #${selIdx + 1} — V4 Magnitude Decomposition`}
+        subtitle="Backend-supplied values (ĉ is authoritative packed prediction)"
+        actions={
+          <EngineeringStatusBadge
+            tone={!hasSimulation ? 'neutral' : isPinnAvailable ? 'info' : 'warning'}
+            label={
+              !hasSimulation
+                ? 'Awaiting Simulation'
+                : isPinnAvailable
+                ? 'PINN V4 Diagnostics Active'
+                : 'PINN Unavailable (Analytical Fallback)'
+            }
+          />
+        }
+        compact
+      >
+        <div className="ds-diag-comparison-grid" role="region" aria-label="Selected Element V4 Magnitude Comparison">
+          <EngineeringMetric
+            label="Physics Prior |c_prior|"
+            value={
+              !hasSimulation
+                ? '—'
+                : backendPriorMag !== null
+                ? backendPriorMag.toFixed(4)
+                : 'Unavailable'
+            }
+            caption={
+              !hasSimulation
+                ? 'Awaiting simulation'
+                : isPinnAvailable && backendPriorMag !== null
+                ? 'Observed Tikhonov prior magnitude'
+                : 'PINN prior unavailable'
+            }
+            className="ds-diag-metric--prior"
+          />
+
+          <EngineeringMetric
+            label="Learned Residual |Δc|"
+            value={
+              !hasSimulation
+                ? '—'
+                : backendResidualMag !== null
+                ? backendResidualMag.toFixed(4)
+                : 'Unavailable'
+            }
+            caption={
+              !hasSimulation
+                ? hasValidBoundAssumptions && modulusCeiling !== null
+                  ? `Theoretical Δc bound: |Δc| ≤ ${modulusCeiling.toFixed(3)} (√2·α)`
+                  : 'Theoretical residual bound unavailable'
+                : isPinnAvailable && backendResidualMag !== null
+                ? hasValidBoundAssumptions && modulusCeiling !== null
+                  ? `Observed residual · Bound |Δc| ≤ ${modulusCeiling.toFixed(3)}`
+                  : 'Observed residual · Bound unavailable'
+                : 'PINN residual unavailable'
+            }
+            tone={!hasSimulation || backendResidualMag !== null ? 'default' : 'warning'}
+            className="ds-diag-metric--residual"
+          />
+
+          <EngineeringMetric
+            label="Final PINN Correction |ĉ|"
+            value={
+              !hasSimulation
+                ? '—'
+                : backendFinalMag !== null
+                ? backendFinalMag.toFixed(4)
+                : 'Unavailable'
+            }
+            caption={
+              !hasSimulation
+                ? 'Awaiting simulation'
+                : isPinnAvailable && backendFinalMag !== null
+                ? 'Authoritative packed V4 prediction'
+                : 'PINN final correction unavailable'
+            }
+            tone={isPinnAvailable && backendFinalMag !== null ? 'success' : 'default'}
+            className="ds-diag-metric--final"
+          />
+        </div>
+
+        <p className="ds-diag-bound-note">
+          {hasValidBoundAssumptions && modulusCeiling !== null && alpha !== null
+            ? `Note: Theoretical residual constraint |Re(Δc)|, |Im(Δc)| ≤ ${alpha.toFixed(2)} (|Δc| ≤ √2·α = ${modulusCeiling.toFixed(3)}) bounds the learned residual Δc only — not the final correction ĉ.`
+            : 'Theoretical residual bound |Δc| ≤ √2·α unavailable: requires validated bounded scaling metadata (bounded=true, α > 0).'}
+        </p>
+      </EngineeringPanel>
+
+      {/* 3. FIVE-STAGE PIPELINE CANVAS */}
       <div className="detector-pipeline-five-grid" role="region" aria-label="Five-stage scientific calibration flow">
-        {/* ==============================================================
-            STAGE 01: OBSERVED / IMPAIRED CURRENT
-            ============================================================== */}
+        {/* STAGE 01: OBSERVED / IMPAIRED CURRENT */}
         <div className="pipeline-stage-card stage-card-01">
           <div className="stage-card-header">
             <div className="stage-num-badge badge-cyan">01</div>
@@ -215,14 +338,13 @@ export const PinnDetectorFlow: React.FC = () => {
 
           <h3 className="stage-title">OBSERVED / IMPAIRED CURRENT</h3>
           <p className="stage-desc">
-            Measured complex port currents from the impaired 64-element ULA across the reciprocal Z-network with hardware perturbations.
+            Measured complex port currents from the impaired {numElements}-element ULA across the reciprocal Z-network with hardware perturbations.
           </p>
 
           <div className="stage-data-box">
-            {/* Input / Process / Output Hierarchy (Requirement 15) */}
             <div className="hierarchy-row">
               <span className="h-tag input-tag">INPUT:</span>
-              <span className="h-val">V_hw perturbed by mutual coupling & noise</span>
+              <span className="h-val">V_hw perturbed by mutual coupling &amp; noise</span>
             </div>
             <div className="hierarchy-row">
               <span className="h-tag process-tag">PROCESS:</span>
@@ -233,7 +355,6 @@ export const PinnDetectorFlow: React.FC = () => {
               <span className="h-val mono">I_obs ∈ ℂ⁶⁴ (64 complex currents)</span>
             </div>
 
-            {/* Live Element Data Display */}
             <div className="stage-live-telemetry">
               <div className="telemetry-label">Element #{selIdx + 1} Current:</div>
               <div className="telemetry-value-lg cyan-text mono">
@@ -249,16 +370,14 @@ export const PinnDetectorFlow: React.FC = () => {
           </div>
         </div>
 
-        {/* TRANSITION ARROW 01 → 02 */}
+        {/* TRANSITION 01 -> 02 */}
         <div className="pipeline-flow-arrow" aria-hidden="true">
           <div className="arrow-line" />
           <span className="arrow-pulse">→</span>
           <span className="arrow-sub">I_obs (64)</span>
         </div>
 
-        {/* ==============================================================
-            STAGE 02: TIKHONOV PHYSICS PRECONDITIONER
-            ============================================================== */}
+        {/* STAGE 02: TIKHONOV PHYSICS PRECONDITIONER */}
         <div className="pipeline-stage-card stage-card-02">
           <div className="stage-card-header">
             <div className="stage-num-badge badge-amber">02</div>
@@ -271,7 +390,6 @@ export const PinnDetectorFlow: React.FC = () => {
           </p>
 
           <div className="stage-data-box">
-            {/* Input / Process / Output Hierarchy */}
             <div className="hierarchy-row">
               <span className="h-tag input-tag">INPUT:</span>
               <span className="h-val">Port currents I_obs ∈ ℂ⁶⁴</span>
@@ -285,7 +403,6 @@ export const PinnDetectorFlow: React.FC = () => {
               <span className="h-val mono">c_prior ∈ ℂ⁶⁴ (Re/Im → 128 real features)</span>
             </div>
 
-            {/* Key Prominent Constant (Requirement 5) */}
             <div className="stage-live-telemetry">
               <div className="telemetry-label">Regularization Parameter:</div>
               <div className="telemetry-value-lg amber-text mono">
@@ -320,16 +437,14 @@ export const PinnDetectorFlow: React.FC = () => {
           </div>
         </div>
 
-        {/* TRANSITION ARROW 02 → 03 */}
+        {/* TRANSITION 02 -> 03 */}
         <div className="pipeline-flow-arrow" aria-hidden="true">
           <div className="arrow-line" />
           <span className="arrow-pulse">→</span>
           <span className="arrow-sub">c_prior (128D)</span>
         </div>
 
-        {/* ==============================================================
-            STAGE 03: BOUNDED NEURAL RESIDUAL
-            ============================================================== */}
+        {/* STAGE 03: BOUNDED NEURAL RESIDUAL */}
         <div className="pipeline-stage-card stage-card-03">
           <div className="stage-card-header">
             <div className="stage-num-badge badge-purple">03</div>
@@ -338,29 +453,48 @@ export const PinnDetectorFlow: React.FC = () => {
 
           <h3 className="stage-title">BOUNDED NEURAL RESIDUAL</h3>
           <p className="stage-desc">
-            Compact MLP learns residual correction <span className="mono">Re(Δc), Im(Δc) = α · tanh(r)</span> independently bounded in [−{alpha.toFixed(2)}, +{alpha.toFixed(2)}] (<span className="mono">|Δc| ≤ {modulusCeiling.toFixed(3)}</span>).
+            {hasValidBoundAssumptions && alpha !== null && modulusCeiling !== null ? (
+              <>
+                Compact MLP learns residual correction <span className="mono">Re(Δc), Im(Δc) = α · tanh(r)</span> independently bounded in [−{alpha.toFixed(2)}, +{alpha.toFixed(2)}] (<span className="mono">|Δc| ≤ {modulusCeiling.toFixed(3)}</span>).
+              </>
+            ) : (
+              'Compact MLP learns complex residual Δc (theoretical bound unavailable without validated scaling metadata).'
+            )}
           </p>
 
           <div className="stage-data-box">
-            {/* Input / Process / Output Hierarchy */}
             <div className="hierarchy-row">
               <span className="h-tag input-tag">INPUT:</span>
-              <span className="h-val mono">Re/Im(c_prior) (128 real features)</span>
+              <span className="h-val mono">
+                <span className="ds-eq-nowrap">Re/Im(c_prior)</span> (128 real features)
+              </span>
             </div>
             <div className="hierarchy-row">
               <span className="h-tag process-tag">PROCESS:</span>
-              <span className="h-val">128 → 128 → 64 → 128 MLP</span>
+              <span className="h-val">
+                <span className="ds-eq-nowrap">128 → 128 → 64 → 128</span> MLP
+              </span>
             </div>
             <div className="hierarchy-row">
               <span className="h-tag output-tag">OUTPUT:</span>
-              <span className="h-val mono">Re(Δc), Im(Δc) ∈ [−{alpha.toFixed(2)}, +{alpha.toFixed(2)}]⁶⁴</span>
+              <span className="h-val mono">
+                {alpha !== null ? (
+                  <>
+                    <span className="ds-eq-nowrap">Re(Δc), Im(Δc)</span>{' '}
+                    <span className="ds-eq-nowrap">∈ [−{alpha.toFixed(2)}, +{alpha.toFixed(2)}]⁶⁴</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="ds-eq-nowrap">Re(Δc), Im(Δc)</span> (bound metadata unavailable)
+                  </>
+                )}
+              </span>
             </div>
 
-            {/* Neural Schematic & Live Residual (Requirement 6) */}
             <div className="stage-live-telemetry">
               <div className="telemetry-label">Independent Real &amp; Imag Bound (Learned Network Output):</div>
               <div className="telemetry-value-lg purple-text mono">
-                |Re|, |Im| ≤ {alpha.toFixed(2)}
+                {alpha !== null ? `|Re|, |Im| ≤ ${alpha.toFixed(2)}` : 'Bound Unavailable'}
               </div>
               <div className="telemetry-sub-metrics">
                 <span>
@@ -371,7 +505,12 @@ export const PinnDetectorFlow: React.FC = () => {
                       : '—'}
                   </strong>
                 </span>
-                <span>Complex Ceiling (√2·α): <strong>|Δc| ≤ {modulusCeiling.toFixed(3)}</strong></span>
+                <span>
+                  Complex Ceiling (√2·α):{' '}
+                  <strong>
+                    {modulusCeiling !== null ? `|Δc| ≤ ${modulusCeiling.toFixed(3)}` : 'Unavailable'}
+                  </strong>
+                </span>
               </div>
               <div className="telemetry-sub-metrics">
                 <span>
@@ -385,32 +524,26 @@ export const PinnDetectorFlow: React.FC = () => {
               </div>
             </div>
 
-            {/* Neural Nodes Mini Schematic */}
             <div className="neural-nodes-canvas">
               <svg viewBox="0 0 160 52" className="neural-svg" aria-label="128 to 128 to 64 to 128 Neural Layer Schematic">
-                {/* L1 Input */}
                 {[12, 26, 40].map((y, i) => (
-                  <circle key={`l1-${i}`} cx="18" cy={y} r="3.5" fill="#0284c7" />
+                  <circle key={`l1-${i}`} cx="18" cy={y} r="3.5" fill="#477DAA" />
                 ))}
-                {/* L2 Hidden 128 */}
                 {[10, 21, 32, 43].map((y, i) => (
-                  <circle key={`l2-${i}`} cx="58" cy={y} r="3" fill="#7c3aed" className={superMode ? 'pulse-node' : ''} />
+                  <circle key={`l2-${i}`} cx="58" cy={y} r="3" fill="#285F91" className={superMode ? 'pulse-node' : ''} />
                 ))}
-                {/* L3 Hidden 64 */}
                 {[14, 26, 38].map((y, i) => (
-                  <circle key={`l3-${i}`} cx="102" cy={y} r="3" fill="#7c3aed" className={superMode ? 'pulse-node' : ''} />
+                  <circle key={`l3-${i}`} cx="102" cy={y} r="3" fill="#285F91" className={superMode ? 'pulse-node' : ''} />
                 ))}
-                {/* L4 Output 128 */}
                 {[14, 38].map((y, i) => (
-                  <circle key={`l4-${i}`} cx="142" cy={y} r="3.5" fill="#8b5cf6" />
+                  <circle key={`l4-${i}`} cx="142" cy={y} r="3.5" fill="#285F91" />
                 ))}
 
-                {/* Synaptic Connections */}
                 <line x1="18" y1="26" x2="58" y2="21" stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="2,2" />
                 <line x1="18" y1="26" x2="58" y2="32" stroke="#cbd5e1" strokeWidth="0.9" strokeDasharray="2,2" />
                 <line x1="58" y1="21" x2="102" y2="26" stroke="#cbd5e1" strokeWidth="0.9" />
                 <line x1="58" y1="32" x2="102" y2="26" stroke="#cbd5e1" strokeWidth="0.9" />
-                <line x1="102" y1="26" x2="142" y2="26" stroke="#8b5cf6" strokeWidth="1.2" />
+                <line x1="102" y1="26" x2="142" y2="26" stroke="#285F91" strokeWidth="1.2" />
               </svg>
               <div className="neural-labels">
                 <span>128 In</span>
@@ -421,16 +554,14 @@ export const PinnDetectorFlow: React.FC = () => {
           </div>
         </div>
 
-        {/* TRANSITION ARROW 03 → 04 */}
+        {/* TRANSITION 03 -> 04 */}
         <div className="pipeline-flow-arrow" aria-hidden="true">
           <div className="arrow-line" />
           <span className="arrow-pulse">→</span>
           <span className="arrow-sub">Δc (128D)</span>
         </div>
 
-        {/* ==============================================================
-            STAGE 04: ESTIMATED COMPENSATION
-            ============================================================== */}
+        {/* STAGE 04: ESTIMATED COMPENSATION */}
         <div className="pipeline-stage-card stage-card-04">
           <div className="stage-card-header">
             <div className="stage-num-badge badge-indigo">04</div>
@@ -439,25 +570,23 @@ export const PinnDetectorFlow: React.FC = () => {
 
           <h3 className="stage-title">ESTIMATED COMPENSATION</h3>
           <p className="stage-desc">
-            Superposition of physics prior and neural residual yields estimated complex compensation weights:
+            Authoritative backend V4 prediction combining physics prior and learned neural residual:
           </p>
 
           <div className="stage-data-box">
-            {/* Input / Process / Output Hierarchy */}
             <div className="hierarchy-row">
               <span className="h-tag input-tag">INPUT:</span>
               <span className="h-val">Prior c_prior + Residual Δc</span>
             </div>
             <div className="hierarchy-row">
               <span className="h-tag process-tag">PROCESS:</span>
-              <span className="h-val">ĉ_n = c_prior,n + Δc_n</span>
+              <span className="h-val">ĉ_n = c_prior,n + Δc_n (backend output)</span>
             </div>
             <div className="hierarchy-row">
               <span className="h-tag output-tag">OUTPUT:</span>
               <span className="h-val mono">ĉ ∈ ℂ⁶⁴ (Estimated Weights)</span>
             </div>
 
-            {/* Live Compensation Data (Requirement 7) */}
             <div className="stage-live-telemetry">
               <div className="telemetry-label">Estimated Formula:</div>
               <div className="telemetry-value-lg indigo-text mono">
@@ -496,16 +625,14 @@ export const PinnDetectorFlow: React.FC = () => {
           </div>
         </div>
 
-        {/* TRANSITION ARROW 04 → 05 */}
+        {/* TRANSITION 04 -> 05 */}
         <div className="pipeline-flow-arrow" aria-hidden="true">
           <div className="arrow-line" />
           <span className="arrow-pulse">→</span>
           <span className="arrow-sub">ĉ · V_hw</span>
         </div>
 
-        {/* ==============================================================
-            STAGE 05: POST-COMPENSATION ARRAY
-            ============================================================== */}
+        {/* STAGE 05: POST-COMPENSATION ARRAY */}
         <div className="pipeline-stage-card stage-card-05">
           <div className="stage-card-header">
             <div className="stage-num-badge badge-green">05</div>
@@ -518,7 +645,6 @@ export const PinnDetectorFlow: React.FC = () => {
           </p>
 
           <div className="stage-data-box">
-            {/* Input / Process / Output Hierarchy */}
             <div className="hierarchy-row">
               <span className="h-tag input-tag">INPUT:</span>
               <span className="h-val">V_hw,n and estimated weights ĉ_n</span>
@@ -532,7 +658,6 @@ export const PinnDetectorFlow: React.FC = () => {
               <span className="h-val mono">Restored Radiation Beam</span>
             </div>
 
-            {/* Live Restored Aperture Metrics (Requirement 8) */}
             <div className="stage-live-telemetry">
               <div className="telemetry-label">
                 {!hasSimulation
@@ -557,7 +682,7 @@ export const PinnDetectorFlow: React.FC = () => {
         </div>
       </div>
 
-      {/* 3. PIPELINE FOOTER & RESTORED BEAM LINK (Requirement 18) */}
+      {/* 4. PIPELINE FOOTER & RESTORED BEAM LINK */}
       <div className="detector-pipeline-footer" role="region" aria-label="Pipeline Mathematical Conclusion">
         <div className="pipeline-equation-statement">
           <span className="eq-term">PHYSICS PRIOR (c_prior)</span>
@@ -569,15 +694,14 @@ export const PinnDetectorFlow: React.FC = () => {
           <span className="eq-term green-eq">POST-COMPENSATION ARRAY (V_post)</span>
         </div>
 
-        <button
-          type="button"
-          className="btn btn-secondary beam-inspect-btn"
+        <EngineeringButton
+          variant="secondary"
           onClick={handleScrollToBeam}
           title="Scroll down to inspect far-field radiation beam restoration"
         >
           <span>Inspect Restored Beam Pattern</span>
-          <span className="btn-arrow" aria-hidden="true">→</span>
-        </button>
+          <span aria-hidden="true">→</span>
+        </EngineeringButton>
       </div>
     </section>
   );

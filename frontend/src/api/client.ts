@@ -16,7 +16,8 @@ import type {
   RobustnessResponse,
 } from '../types/api';
 
-const BASE_URL = 'http://localhost:8000';
+const envBaseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+const BASE_URL = envBaseUrl || 'http://localhost:8000';
 
 const api = axios.create({
   baseURL: BASE_URL,

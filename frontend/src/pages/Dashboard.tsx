@@ -1,5 +1,4 @@
-import React, { useEffect } from 'react';
-import { HeroSection } from '../components/layout/HeroSection';
+import React, { useEffect, useState } from 'react';
 import { WorkflowPipeline } from '../components/workflow/WorkflowPipeline';
 import { AntennaArray } from '../components/array/AntennaArray';
 import { ControlPanel } from '../components/controls/ControlPanel';
@@ -12,10 +11,31 @@ import { ElementAnalysisChart } from '../components/charts/ElementAnalysisChart'
 import { SimulationStory } from '../components/common/SimulationStory';
 import { FrankyGuide } from '../components/common/FrankyGuide';
 import { StarCelebration } from '../components/common/StarCelebration';
+import {
+  EngineeringButton,
+  EngineeringNotice,
+  EngineeringPanel,
+  EngineeringSectionHeader,
+  EngineeringStatusBadge,
+  EngineeringToolbar,
+  FrankyMascot,
+  ToolbarDivider,
+} from '../components/ui';
+import type { FrankyExpression } from '../components/ui';
 import { useAppStore } from '../store/appStore';
 
 export const Dashboard: React.FC = () => {
-  const { simulationResult, simulateState, simulateError, runSimulation } = useAppStore();
+  const {
+    simulationResult,
+    simulateState,
+    simulateError,
+    runSimulation,
+    resetConfig,
+    config,
+    selectedElement,
+  } = useAppStore();
+
+  const [isInspectorOpenNarrow, setIsInspectorOpenNarrow] = useState(true);
 
   useEffect(() => {
     if (!simulationResult && simulateState === 'idle') {
@@ -23,138 +43,154 @@ export const Dashboard: React.FC = () => {
     }
   }, []);
 
+  const isComputing = simulateState === 'computing';
+  const isPinnActive = simulationResult?.pinn_available === true;
+
+  let statusTone: 'neutral' | 'warning' | 'success' | 'error' | 'info' = 'neutral';
+  let statusLabel = 'Awaiting Simulation';
+  let frankyExpr: FrankyExpression = 'ready';
+  let frankyText = 'Ready — configure array parameters or run calibration.';
+
+  if (isComputing) {
+    statusTone = 'info';
+    statusLabel = 'Computing Simulation…';
+    frankyExpr = 'computing';
+    frankyText = 'Executing physics solver and PINN-Cal V4 inference…';
+  } else if (simulateState === 'error') {
+    statusTone = 'error';
+    statusLabel = 'Simulation Fault';
+    frankyExpr = 'error';
+    frankyText = 'Simulation failed — check parameters or backend health.';
+  } else if (simulateState === 'success' && simulationResult) {
+    statusTone = isPinnActive ? 'success' : 'warning';
+    statusLabel = isPinnActive ? 'Complete · PINN V4' : 'Complete · Analytical Fallback';
+    frankyExpr = isPinnActive ? 'complete' : 'warning';
+    frankyText = isPinnActive
+      ? '64-element calibration complete. Inspect any element in the Element Inspector.'
+      : 'PINN unavailable for this configuration; analytical baseline shown.';
+  }
+
   return (
-    <div className="science-story-experience">
-      {/* 0. CINEMATIC HERO OPENING */}
-      <HeroSection />
+    <div className="ds-sim-workspace">
+      {/* Compact Workbench Header + Command Toolbar */}
+      <EngineeringSectionHeader
+        eyebrow="SIMULATION WORKBENCH"
+        title="Live Array & Inspector"
+        description={`${config.num_elements}-element ULA at ${(config.frequency_hz / 1e9).toFixed(0)} GHz (${config.element_spacing_lambda.toFixed(2)}λ spacing), target ${config.target_angle_deg > 0 ? `+${config.target_angle_deg}` : config.target_angle_deg}°`}
+        actions={
+          <EngineeringStatusBadge tone={statusTone} label={statusLabel} />
+        }
+      />
 
-      {/* 1. WORKFLOW PIPELINE PROGRESSION */}
-      <WorkflowPipeline />
+      <EngineeringToolbar ariaLabel="Main simulation workspace commands" className="ds-sim-toolbar">
+        <div className="ds-sim-toolbar-group">
+          <EngineeringButton
+            variant="primary"
+            compact
+            onClick={runSimulation}
+            disabled={isComputing}
+            aria-busy={isComputing}
+          >
+            {isComputing ? 'Computing…' : 'Run Simulation'}
+          </EngineeringButton>
+          <EngineeringButton
+            variant="default"
+            compact
+            onClick={resetConfig}
+            disabled={isComputing}
+          >
+            Reset Defaults
+          </EngineeringButton>
+          <ToolbarDivider />
+          <span className="ds-field-hint">
+            Selected Element:{' '}
+            <strong className="ds-num">
+              {selectedElement !== null ? `#${selectedElement + 1}` : 'None'}
+            </strong>
+          </span>
+        </div>
 
-      {/* 2. FRANKY VIRTUAL RF ENGINEER GUIDE (Active in Super Mode) */}
+        <div className="ds-sim-toolbar-group">
+          <div className="ds-sim-inspector-toggle-row">
+            <EngineeringButton
+              variant="secondary"
+              compact
+              onClick={() => setIsInspectorOpenNarrow((prev) => !prev)}
+              aria-expanded={isInspectorOpenNarrow}
+            >
+              {isInspectorOpenNarrow ? 'Hide Element Inspector' : 'Show Element Inspector'}
+            </EngineeringButton>
+          </div>
+          <FrankyMascot
+            expression={frankyExpr}
+            size="sm"
+            placement="workspace"
+            message={frankyText}
+          />
+        </div>
+      </EngineeringToolbar>
+
+      {/* Optional Super Mode Assistant & Toast (preserved) */}
       <FrankyGuide />
-
-      {/* 3. STAR CELEBRATION TOAST */}
       <StarCelebration />
 
-      {/* ERROR NOTICE IF BACKEND FAILS */}
+      {/* Simulation Computation Error Alert */}
       {simulateError && (
-        <div className="simulation-error-banner" role="alert">
-          <strong>Simulation Error:</strong> {simulateError}
-        </div>
+        <EngineeringNotice
+          tone="error"
+          title="Simulation Computation Error"
+          body={simulateError}
+        />
       )}
 
-      {/* ====================================================================
-          STORY STAGE 01: THE 64-ELEMENT UNIFORM LINEAR ARRAY
-          The physical antenna array experience + live element inspection + controls
-          ==================================================================== */}
-      <section id="section-simulation" className="story-stage-zone stage-array-zone" aria-label="Live 64-Element Uniform Linear Array Experience">
-        <div className="stage-zone-header">
-          <div className="stage-num-badge">01</div>
-          <div>
-            <h2 className="stage-zone-title">LIVE 64-ELEMENT UNIFORM LINEAR ARRAY (ULA)</h2>
-            <p className="stage-zone-desc">
-              Primary scientific research visualization of the 64-Element Uniform Linear Array (ULA) at 28 GHz mmWave.
-            </p>
-          </div>
+      {/* PART A (Live Array Aperture) + PART B (Docked Right Element Inspector) */}
+      <div className="ds-sim-grid">
+        <div className="ds-sim-main">
+          <section id="section-simulation" aria-label="Live 64-Element Uniform Linear Array Experience">
+            <AntennaArray />
+          </section>
         </div>
 
-        {/* 2.5D Antenna Array (ULA) Primary Instrument */}
-        <div className="stage-visual-container">
-          <AntennaArray />
-        </div>
-
-        {/* Selected Element Detail Inspector (Directly below array for instant inspection) */}
-        <div className="stage-inspector-wrapper">
+        <aside
+          className={`ds-sim-inspector ${!isInspectorOpenNarrow ? 'is-collapsed' : ''}`.trim()}
+          aria-label="Docked Element Inspector"
+        >
           <ElementInspector />
-        </div>
+        </aside>
+      </div>
 
-        {/* Tactile Experiment Controls Console */}
-        <div className="stage-controls-container">
-          <div className="stage-sub-header">
-            <span className="sub-icon">⚙️</span>
-            <h3 className="sub-title">EXPERIMENT BENCH CONTROLS</h3>
-            <span className="sub-desc">Adjust steering heading, array specs, hardware errors, and noise</span>
-          </div>
-          <ControlPanel />
-        </div>
-      </section>
+      {/* Full-Width Simulation Parameter Controls (eliminates right-column blank gutter) */}
+      <ControlPanel />
 
-      {/* ====================================================================
-          STORY STAGE 02: PINN-CAL V4 FIVE-STAGE SCIENTIFIC PIPELINE
-          Physics + Bounded Residual Inverse Calibration Architecture
-          ==================================================================== */}
+      {/* Pipeline Status Strip */}
+      <WorkflowPipeline />
+
+      {/* PART C: PINN-Cal V4 Three-Stage Diagnostic Decomposition */}
       <PinnDetectorFlow />
 
-      {/* ====================================================================
-          STORY STAGE 04: WHAT DO WE APPLY?
-          Transceiver-Level Inverse Compensation & Deep Inspection
-          ==================================================================== */}
-      <section id="section-calibration" className="story-stage-zone stage-compensation-zone" aria-label="Transceiver Inverse Compensation">
-        <div className="stage-zone-header">
-          <div className="stage-num-badge">04</div>
-          <div>
-            <h2 className="stage-zone-title">TRANSCEIVER INVERSE COMPENSATION</h2>
-            <p className="stage-zone-desc">
-              Applying complex compensation weights C = H⁻¹ to cancel element-level phase skews and gain errors.
-            </p>
-          </div>
-        </div>
-
-        {/* Transformation Flow Bar */}
+      {/* Element Compensation Lifecycle */}
+      <section id="section-calibration" aria-label="Transceiver Inverse Compensation">
         <CalibrationFlow />
-
-        {/* Deep Transceiver Inspector */}
-        <div className="stage-inspector-wrapper">
-          <ElementInspector />
-        </div>
       </section>
 
-      {/* ====================================================================
-          STORY STAGE 05: WHAT CHANGED?
-          Signature Beam Restoration (Before vs After Far-Field Pattern)
-          ==================================================================== */}
-      <section id="section-beam" className="story-stage-zone stage-beam-zone" aria-label="Beam Restoration">
-        <div className="stage-zone-header">
-          <div className="stage-num-badge">05</div>
-          <div>
-            <h2 className="stage-zone-title">FAR-FIELD BEAM RESTORATION</h2>
-            <p className="stage-zone-desc">
-              Evaluating how closely the calibrated radiation main lobe is restored toward the commanded target direction.
-            </p>
-          </div>
-        </div>
-
-        <BeforeAfterView />
+      {/* Beam Restoration & Verification Results */}
+      <section id="section-beam" aria-label="Beam Restoration">
+        <EngineeringPanel
+          title="Far-Field Beam Restoration"
+          subtitle="Before vs. After Spatial Pattern"
+        >
+          <BeforeAfterView />
+        </EngineeringPanel>
       </section>
 
-      {/* ====================================================================
-          STORY STAGE 06: HOW DO WE VERIFY IT?
-          Residual Analysis, Neutral Benchmark Comparison & Simulation Story
-          ==================================================================== */}
-      <section id="section-robustness" className="story-stage-zone stage-verify-zone" aria-label="Verification and Scientific Analysis">
-        <div className="stage-zone-header">
-          <div className="stage-num-badge">06</div>
-          <div>
-            <h2 className="stage-zone-title">PERFORMANCE VERIFICATION</h2>
-            <p className="stage-zone-desc">
-              Rigorous evaluation across population residuals, method comparisons, and physical findings.
-            </p>
-          </div>
+      <section id="section-robustness" aria-label="Verification and Scientific Analysis">
+        <div className="ds-sim-results-grid">
+          <CalibrationPanel />
+          <ElementAnalysisChart />
         </div>
-
-        {/* 2-Column Comparison & Population Analysis */}
-        <div className="verification-grid">
-          <div className="verify-col-left">
-            <CalibrationPanel />
-          </div>
-          <div className="verify-col-right">
-            <ElementAnalysisChart />
-          </div>
+        <div style={{ marginTop: 16 }}>
+          <SimulationStory />
         </div>
-
-        {/* Factual Simulation Story Debriefing */}
-        <SimulationStory />
       </section>
     </div>
   );
